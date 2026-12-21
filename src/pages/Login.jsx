@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   FiArrowRight,
   FiClock,
@@ -53,6 +54,7 @@ function formatDateLabel(date, timeZone) {
 }
 
 export default function Login() {
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -83,15 +85,24 @@ export default function Login() {
     setLoading(true)
     setTimeout(() => {
       setLoading(false)
+      const normalized = email.trim().toLowerCase()
+      if (normalized.startsWith('guru')) {
+        navigate('/guru')
+        return
+      }
+      if (normalized.startsWith('mstr-guru')) {
+        navigate('/master-guru')
+        return
+      }
       Swal.fire({
         icon: 'info',
-        title: 'Preview UI Login',
-        html: `Form login siap terhubung ke <b>POST /api/auth/login</b>.<br/><span style="font-size:13px;color:#9ca3af;">Email: ${email}</span>`,
+        title: 'Preview UI Role Lain',
+        html: `Saat ini preview dashboard yang sudah jadi adalah <b>Guru</b> (<code>guru@rra.co.id</code>) dan <b>Master Guru</b> (<code>mstr-guru@rra.co.id</code>).<br/><span style="font-size:13px;color:#9ca3af;">Email dimasukkan: ${email}</span>`,
         background: '#141418',
         color: '#f4f4f5',
         confirmButtonColor: '#c9a96e',
       })
-    }, 550)
+    }, 450)
   }
 
   const handleQuickRoleFill = (item) => {

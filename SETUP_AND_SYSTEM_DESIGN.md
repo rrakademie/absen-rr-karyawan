@@ -31,7 +31,7 @@ Aplikasi dibangun dengan arsitektur **Client–Server (REST API)** yang ringan d
 | `jsonwebtoken` | Autentikasi berbasis JWT Token |
 | `cors`, `helmet` | Pengaturan CORS & security HTTP headers |
 | `express-rate-limit` | Pembatasan jumlah request (mencegah brute-force login) |
-| `multer` | Upload multi-file (`PDF`, `PNG`, `JPG/JPEG`; maks 3 MB/file atau 5 MB/file untuk WFH/Hybrid guru) |
+| `multer` | Upload multi-file (`PDF`, `PNG`, `JPG/JPEG`, maks **3 MB/file**) |
 | `exceljs` | Generate file export laporan **Excel (`.xlsx`)** di server |
 | `nodemon` *(dev)* | Auto-restart server saat pengembangan |
 
@@ -44,7 +44,7 @@ Aplikasi dibangun dengan arsitektur **Client–Server (REST API)** yang ringan d
 Aplikasi memakai **1 UI Dashboard Terpadu** yang isi & datanya otomatis disesuaikan berdasarkan `ROLE_SCOPE_MAP` di backend (tidak perlu menduplikasi banyak dashboard terpisah):
 
 **1. Role Karyawan (Melakukan Absen Harian):**
-- **`guru`** → data absen & pengajuan masuk ke **`mstr-guru`** (+ `finance`, `gen-man`, `direktur`). Memiliki aturan WFH/Hybrid yang **strict** (lihat Bagian 3.C).
+- **`guru`** → data absen & pengajuan masuk ke **`mstr-guru`** (+ `finance`, `gen-man`, `direktur`). **Full WFO (wajib WiFi kantor, tidak ada WFH/Hybrid).**
 - **`fo`** *(Front Office)*, **`media`** → data absen & pengajuan masuk ke **`mstr-aff-fo`** (+ `finance`, `gen-man`, `direktur`).
 - **`it_dev`** → data absen & pengajuan masuk ke **`mstr-aff-fo`** (+ `finance`, `gen-man`, `direktur`), **sekaligus menjadi satu-satunya role yang dapat mengatur IP WiFi cabang**.
 *(Catatan: role **`affiliate`** tidak ikut sistem absensi karena kerja lapangan di luar dan lapor mandiri).*
@@ -58,10 +58,10 @@ Aplikasi memakai **1 UI Dashboard Terpadu** yang isi & datanya otomatis disesuai
 
 | Role | Absen Harian? | Cakupan Data Karyawan | Approve / Reject (`Cuti`, `WFH`, `Hybrid`) | Kelola Karyawan & Export | Setting IP WiFi Cabang |
 | :--- | :---: | :--- | :---: | :---: | :---: |
-| **`guru`** | ✅ Ya | Pribadi | ❌ | ❌ | ❌ |
+| **`guru`** | ✅ Ya (WFO saja) | Pribadi | ❌ | ❌ | ❌ |
 | **`fo`**, **`media`** | ✅ Ya | Pribadi | ❌ | ❌ | ❌ |
 | **`it_dev`** | ✅ Ya | Pribadi | ❌ | ❌ | ✅ **Eksklusif** |
-| **`mstr-guru`** | ❌ Tidak | Semua cabang — khusus `guru` | ✅ Khusus `guru` | ✅ Khusus `guru` | ❌ |
+| **`mstr-guru`** | ❌ Tidak | Semua cabang — khusus `guru` | ✅ Khusus `guru` (`Cuti` saja) | ✅ Khusus `guru` | ❌ |
 | **`mstr-aff-fo`** | ❌ Tidak | Semua cabang — `it_dev`, `fo`, `media` | ✅ Khusus `it_dev`, `fo`, `media` | ✅ Khusus `it_dev`, `fo`, `media` | ❌ |
 | **`finance`** | ❌ Tidak | Semua cabang — **Semua Role** | ✅ Full Akses | ✅ Full Akses | ❌ |
 | **`gen-man`** | ❌ Tidak | Semua cabang — **Semua Role** | ✅ Full Akses | ✅ Full Akses | ❌ |
@@ -122,36 +122,19 @@ Tidak ada setting jam kerja (tidak di-hardcode), tidak ada status *terlambat*, *
   - Klik **Absen Pulang** → status menjadi **`Absen Pulang`**.
 - **Lupa Checkout:** Jika `check_out_at` masih `NULL` hingga berganti hari (sesuai timezone cabang), status record hari tersebut otomatis tampil sebagai **`Belum Absen Pulang`**. Hari berikutnya karyawan tetap bisa klik **Absen Datang** seperti biasa. Di dashboard atasan tersedia tombol opsional untuk melengkapi jam pulang secara manual jika diperlukan.
 
-#### 2. Dua Layer Approval untuk `WFH` dan `Hybrid` (Opsi A + Opsi B)
-Untuk `WFH` dan `Hybrid`, sistem menerapkan **2 tahap persetujuan** oleh atasan (`mstr-*` sesuai scope, `finance`, `gen-man`, `direktur`):
+#### 2. Dua Layer Approval untuk `WFH` dan `Hybrid` (Khusus `it_dev`, `fo`, `media`)
+Role **`guru` tidak memiliki opsi WFH maupun Hybrid** (guru wajib hadir WFO menggunakan WiFi kantor). Untuk **`it_dev`, `fo`, dan `media`**, sistem menerapkan **2 tahap persetujuan** oleh atasan (`mstr-aff-fo`, `finance`, `gen-man`, `direktur`):
 - **Layer 1 — Persetujuan Pengajuan/Jadwal (`wfh_requests`):**
-  - Karyawan dapat mengajukan permohonan **WFH** (pada tanggal tertentu) atau jadwal **Hybrid** (maks 3 hari/minggu) ke atasan untuk di-**Approve / Reject**.
+  - Karyawan (`it_dev`, `fo`, `media`) dapat mengajukan permohonan **WFH** (pada tanggal tertentu) atau jadwal **Hybrid** (maks 3 hari/minggu) ke atasan untuk di-**Approve / Reject**.
   - Atasan juga tetap dapat mengatur mode `WFO` / `WFH` / `HYBRID` (maks 3 hari) secara langsung di menu manajemen karyawan.
   - Pada hari WFH/Hybrid yang sudah berstatus **`approved`** (atau mode `WFH` aktif), karyawan mengakses form WFH (meskipun kebetulan berada di kantor).
 - **Layer 2 — Verifikasi Laporan Harian WFH (`wfh_approval_status`):**
-  - Setelah karyawan mengirim laporan WFH / Check-Out mengajar, status absensinya masuk sebagai **`WFH (Menunggu Approval)`** (`pending`) sampai atasan mengecek laporan/bukti dan melakukan **Approve** (sah tercatat **`WFH`**) atau **Reject** (ditolak beserta catatan alasan).
+  - Setelah karyawan mengirim laporan WFH, status absensinya masuk sebagai **`WFH (Menunggu Approval)`** (`pending`) sampai atasan mengecek laporan/bukti dan melakukan **Approve** (sah tercatat **`WFH`**) atau **Reject** (ditolak beserta catatan alasan).
 
-#### 3. Alur Eksekusi WFH — Dibedakan Antara Karyawan Non-Guru vs Role `guru` (Strict)
-
-**a) Karyawan Non-Guru (`it_dev`, `fo`, `media`):**
+#### 3. Alur Eksekusi WFH (`it_dev`, `fo`, `media`)
 - Bebas jaringan (tidak perlu WiFi kantor).
 - Tidak perlu tombol Absen Pulang: karyawan mengisi form **WFH** (`react-quill-new` textarea **wajib**, upload file **opsional** `PDF/PNG/JPG` maks **3 MB/file**, multi-file) → klik **Submit / Kirim** (maks **1x per hari**).
 - Waktu kirim tercatat sebagai waktu absen WFH, lalu menunggu verifikasi (`Approve / Reject`) atasan.
-
-**b) Role `guru` (Aturan Strict WFH / Hybrid):**
-Karena kondisi tertentu (misal sedang tidak enak badan atau sedang haid bagi guru wanita namun tetap ingin mengajar dari rumah), alur `guru` dibuat lebih ketat:
-1. **Pengajuan Izin WFH / Hybrid (Wajib Alasan):**
-   - Saat `guru` klik pengajuan **WFH / Hybrid** (pilih tanggal), wajib muncul:
-     - **Textarea Alasan** → **Wajib (`required`)**
-     - **Upload Bukti Pendukung** → **Opsional**, format **`PDF`, `JPG/JPEG`, `PNG`**, maksimal **5 MB per file** (multi-file).
-   - Pengajuan berstatus `pending` sampai di-**Approve / Reject** oleh `mstr-guru` / `finance` / `gen-man` / `direktur`.
-2. **Mulai Mengajar & Wajib Check-Out Mengajar (Setelah Pengajuan Approved):**
-   - Pada tanggal WFH/Hybrid yang sudah disetujui, guru melakukan **Absen Datang (Mulai WFH)** (mencatat `check_in_at`).
-   - Untuk mengakhiri sesi (**Check-Out WFH Guru**), guru **wajib** melengkapi:
-     1. **Upload Bukti Sudah Mengajar** → **Wajib (`required`)**, format `PDF`, `JPG/JPEG`, `PNG`, maks **5 MB/file** (misal screenshot kelas/kehadiran siswa).
-     2. **Input Link Video Bukti Belajar** → **Wajib (`required`)**, format URL valid (`http://` / `https://`, misal link Google Drive / YouTube / Zoom recording).
-     3. Catatan mengajar *(opsional jika ingin ditambahkan)*.
-   - Setelah Check-Out dikirim (`check_out_at` tercatat), laporan + bukti + link video masuk ke antrean **Approve / Reject** atasan.
 
 ### D. Pengajuan Sakit, Izin, & Cuti (Bebas Jaringan)
 - **Sakit & Izin TIDAK memerlukan Approve / Reject:** begitu disubmit oleh karyawan, status langsung tercatat (`recorded`) dan otomatis tampil di rekap absensi pada tanggal tersebut agar atasan tinggal memantau dan melihat buktinya.
@@ -239,12 +222,12 @@ CREATE TABLE employee_wfh_days (
   CONSTRAINT fk_wfh_employee FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
 );
 
--- 5. Pengajuan Permohonan WFH / Hybrid (Layer 1 Approval)
+-- 5. Pengajuan Permohonan WFH / Hybrid (Layer 1 Approval — khusus it_dev, fo, media)
 CREATE TABLE wfh_requests (
   id INT AUTO_INCREMENT PRIMARY KEY,
   employee_id INT NOT NULL,
   request_type ENUM('WFH', 'HYBRID') NOT NULL,
-  reason TEXT NULL COMMENT 'Wajib (required) untuk role guru',
+  reason TEXT NULL,
   status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
   reviewed_by INT NULL,
   reviewed_at DATETIME NULL,
@@ -263,7 +246,7 @@ CREATE TABLE wfh_request_dates (
   CONSTRAINT fk_wfh_date_req FOREIGN KEY (wfh_request_id) REFERENCES wfh_requests(id) ON DELETE CASCADE
 );
 
--- 7. Lampiran Pengajuan WFH / Hybrid (Opsional, maks 5 MB untuk guru)
+-- 7. Lampiran Pengajuan WFH / Hybrid (Opsional, maks 3 MB)
 CREATE TABLE wfh_request_attachments (
   id INT AUTO_INCREMENT PRIMARY KEY,
   wfh_request_id INT NOT NULL,
@@ -284,11 +267,10 @@ CREATE TABLE attendances (
   attendance_date DATE NOT NULL COMMENT 'Tanggal lokal sesuai timezone cabang saat absen',
   work_type ENUM('WFO', 'WFH') NOT NULL,
   check_in_at DATETIME NULL COMMENT 'Disimpan dalam UTC',
-  check_out_at DATETIME NULL COMMENT 'Disimpan dalam UTC; NULL jika belum/lupa pulang atau WFH non-guru',
+  check_out_at DATETIME NULL COMMENT 'Disimpan dalam UTC; NULL jika belum/lupa pulang atau WFH',
   check_in_ip VARCHAR(64) NULL,
   check_out_ip VARCHAR(64) NULL,
   wfh_report TEXT NULL COMMENT 'HTML/teks laporan kerja WFH',
-  teaching_video_url VARCHAR(500) NULL COMMENT 'Wajib saat check-out WFH/Hybrid khusus role guru',
   wfh_approval_status ENUM('not_applicable', 'pending', 'approved', 'rejected') NOT NULL DEFAULT 'not_applicable',
   wfh_reviewed_by INT NULL,
   wfh_reviewed_at DATETIME NULL,
@@ -302,7 +284,7 @@ CREATE TABLE attendances (
   CONSTRAINT fk_att_branch FOREIGN KEY (branch_id) REFERENCES branches(id)
 );
 
--- 9. Lampiran Multi-File Report WFH & Bukti Mengajar Guru
+-- 9. Lampiran Multi-File Report WFH
 CREATE TABLE attendance_attachments (
   id INT AUTO_INCREMENT PRIMARY KEY,
   attendance_id INT NOT NULL,
@@ -361,7 +343,6 @@ CREATE TABLE leave_attachments (
 >   - `leave_type = 'cuti'` & `status = 'approved'` → **`Cuti`**
 > - Jika tidak, cek `attendances`:
 >   - `work_type = 'WFH'`:
->     - Jika `role = 'guru'` dan `check_out_at IS NULL` → **`WFH (Sedang Mengajar / Belum Check-Out)`**
 >     - Jika `wfh_approval_status = 'pending'` → **`WFH (Menunggu Approval)`**
 >     - Jika `wfh_approval_status = 'approved'` → **`WFH`**
 >     - Jika `wfh_approval_status = 'rejected'` → **`WFH (Ditolak)`**
@@ -385,14 +366,11 @@ CREATE TABLE leave_attachments (
 - `GET /api/attendance/history` — Riwayat absensi pribadi (filter bulan & tahun)
 - `POST /api/attendance/check-in` — *(Middleware: `requireOfficeWifi`)* Catat Absen Datang WFO
 - `POST /api/attendance/check-out` — *(Middleware: `requireOfficeWifi`)* Catat Absen Pulang WFO
-- `POST /api/attendance/wfh` — *(Multipart form)*
-  - Untuk `it_dev`, `fo`, `media`: Submit laporan WFH (textarea wajib + multi-file opsional maks 3MB) → `wfh_approval_status = 'pending'`
-  - Untuk `guru`: Memulai WFH / Absen Datang mengajar online (syarat: ada `wfh_requests` `approved` pada tanggal hari ini atau jadwal WFH aktif)
-- `POST /api/attendance/wfh/checkout` — *(Multipart form, khusus `guru`)* Mengakhiri mengajar WFH/Hybrid: **wajib** upload bukti mengajar (`PDF/PNG/JPG` maks 5MB) + **wajib** `teaching_video_url` → `wfh_approval_status = 'pending'`
+- `POST /api/attendance/wfh` — *(Multipart form, khusus `it_dev`, `fo`, `media`)* Submit laporan WFH (textarea wajib + multi-file opsional maks 3MB) → `wfh_approval_status = 'pending'`
 
-### Pengajuan WFH / Hybrid (Layer 1 — Bebas Jaringan)
+### Pengajuan WFH / Hybrid (Layer 1 — Bebas Jaringan, khusus `it_dev`, `fo`, `media`)
 - `GET /api/wfh-requests/my` — Daftar pengajuan WFH/Hybrid pribadi beserta statusnya
-- `POST /api/wfh-requests` — *(Multipart form)* Ajukan WFH / Hybrid (untuk `guru`: `reason` **wajib**, file opsional `PDF/PNG/JPG` maks **5 MB/file**)
+- `POST /api/wfh-requests` — *(Multipart form)* Ajukan WFH / Hybrid (`reason` + file opsional `PDF/PNG/JPG` maks **3 MB/file**)
 
 ### Sakit, Izin, & Cuti (Bebas Jaringan)
 - `GET /api/leaves/quota` — Info sisa cuti tahunan (`X/10`) & sisa cuti efektif bulan berjalan (`Y/5`, mengikuti `min(sisa_bulanan_raw, sisa_tahunan)`)
@@ -403,7 +381,7 @@ CREATE TABLE leave_attachments (
   - `cuti`: validasi kuota & minimal 2 tanggal, wajib alasan (teks atau file maks 3MB), berstatus `pending`
 
 ### Proteksi File Lampiran
-- `GET /api/files/attendance/:attachmentId` — Preview/download lampiran WFH & bukti mengajar (hanya pemilik atau atasan yang sesuai scope)
+- `GET /api/files/attendance/:attachmentId` — Preview/download lampiran WFH (hanya pemilik atau atasan yang sesuai scope)
 - `GET /api/files/wfh-request/:attachmentId` — Preview/download lampiran pengajuan WFH/Hybrid (pemilik atau atasan sesuai scope)
 - `GET /api/files/leave/:attachmentId` — Preview/download surat dokter / lampiran cuti/izin (pemilik atau atasan sesuai scope)
 
@@ -416,7 +394,7 @@ CREATE TABLE leave_attachments (
 *(Seluruh endpoint berikut otomatis menyaring data sesuai `ROLE_SCOPE_MAP` & mendukung filter cabang)*
 - `GET /api/management/dashboard` — Monitoring absensi harian (filter cabang, role, & tanggal)
 - `PATCH /api/management/attendance/:id/checkout` — Tombol opsional melengkapi jam pulang karyawan yang `Belum Absen Pulang`
-- `PATCH /api/management/attendance/:id/wfh-review` — **Approve / Reject** laporan harian WFH & bukti mengajar `guru` (Layer 2)
+- `PATCH /api/management/attendance/:id/wfh-review` — **Approve / Reject** laporan harian WFH (Layer 2)
 - `GET /api/management/wfh-requests` — Daftar pengajuan WFH/Hybrid (filter status & cabang)
 - `PATCH /api/management/wfh-requests/:id/review` — **Approve / Reject** pengajuan WFH/Hybrid (Layer 1)
 - `GET /api/management/leaves` — Daftar pengajuan Sakit/Izin (pantau saja) & Cuti (perlu review)
@@ -454,7 +432,7 @@ absensi-rra/
 │   │   ├── middleware/
 │   │   │   ├── auth.js           # verifyToken, requireRole, requireManagementScope
 │   │   │   ├── officeWifi.js     # Validasi IP terhadap tabel office_networks
-│   │   │   └── upload.js         # Konfigurasi Multer (3MB standar & 5MB WFH/Hybrid guru)
+│   │   │   └── upload.js         # Konfigurasi Multer (PDF/PNG/JPG, maks 3 MB/file)
 │   │   ├── routes/               # Definisi endpoint Express
 │   │   ├── utils/
 │   │   │   ├── roles.js          # ROLE_SCOPE_MAP & daftar role karyawan vs pemantau
@@ -473,7 +451,7 @@ absensi-rra/
 │   ├── hooks/                    # Custom hooks
 │   ├── pages/
 │   │   ├── Login.jsx
-│   │   ├── karyawan/             # Absensi WFO/WFH/Guru Checkout, Pengajuan WFH/Sakit/Izin/Cuti, Riwayat, Ganti Password
+│   │   ├── karyawan/             # Absensi WFO/WFH, Pengajuan WFH/Sakit/Izin/Cuti, Riwayat, Ganti Password
 │   │   ├── it/                   # Menu khusus it_dev: Pengaturan IP WiFi Cabang
 │   │   └── management/           # Unified Dashboard untuk mstr-guru, mstr-aff-fo, finance, gen-man, direktur
 │   ├── utils/                    # auth.js, axios.js, sanitizeHtml.js, toast.js, exportPdf.js, timezone.js
@@ -509,7 +487,7 @@ TRUST_PROXY=1
 2. **Buat `backend/src/utils/roles.js`** (`ROLE_SCOPE_MAP`) dan **`backend/scripts/seeders/seed.js`** untuk mengisi 5 cabang + akun contoh (`guru`, `it_dev`, `fo`, `media`, `mstr-guru`, `mstr-aff-fo`, `finance`, `gen-man`, `direktur`).
 3. **Buat `backend/src/utils/timezone.js`** (gunakan `Intl.DateTimeFormat` bawaan Node.js agar ringan tanpa library tambahan) untuk memastikan tanggal & jam mengikuti `Asia/Jakarta` / `Asia/Makassar`.
 4. **Bangun Auth + Middleware `officeWifi.js` + Route Khusus `it_dev`** (di `controllers/`, `routes/`, `middleware/`) dan uji pakai Postman/Thunder Client.
-5. **Bangun Fitur Absensi (`WFO`, `WFH`, `Hybrid`, + Check-Out khusus `guru` dengan bukti mengajar & link video)** serta **Pengajuan WFH/Hybrid, Sakit, Izin, Cuti** (ingat: Sakit & Izin langsung `recorded` tanpa approval; Cuti, WFH, & Hybrid memakai Approve/Reject).
+5. **Bangun Fitur Absensi (`WFO`, `WFH`, `Hybrid`)** serta **Pengajuan WFH/Hybrid (`it_dev`, `fo`, `media`), Sakit, Izin, Cuti** (ingat: `guru` full WFO wajib WiFi kantor; Sakit & Izin langsung `recorded` tanpa approval; Cuti, WFH, & Hybrid memakai Approve/Reject).
 6. **Bangun UI Frontend dengan pola `components/layouts`, `components/ui`, `components/auth`, `utils/`, dan `pages/`** untuk Karyawan + menu WiFi `it_dev`, lalu lanjut ke **Unified Management Dashboard (`mstr-*`, `finance`, `gen-man`, `direktur`)** dan **Export Excel/PDF**.
 
 ---

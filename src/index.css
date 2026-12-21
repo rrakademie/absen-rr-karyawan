@@ -16,3 +16,61 @@
     margin: 0;
   }
 }
+
+/* Dark Obsidian Theme untuk React Quill New */
+.rra-quill .ql-toolbar.ql-snow {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.rra-quill .ql-container.ql-snow {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 0;
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+  background-color: rgba(255, 255, 255, 0.04);
+  color: #f4f4f5;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  min-height: 120px;
+}
+
+.rra-quill .ql-editor {
+  min-height: 120px;
+  color: #f4f4f5;
+}
+
+.rra-quill .ql-editor.ql-blank::before {
+  color: #71717a;
+  font-style: normal;
+}
+
+.rra-quill .ql-snow .ql-stroke {
+  stroke: #a1a1aa;
+}
+
+.rra-quill .ql-snow .ql-fill {
+  fill: #a1a1aa;
+}
+
+.rra-quill .ql-snow .ql-picker {
+  color: #a1a1aa;
+}
+
+.rra-quill .ql-snow button:hover .ql-stroke,
+.rra-quill .ql-snow button.ql-active .ql-stroke {
+  stroke: #e3c998;
+}
+
+.rra-quill .ql-snow button:hover .ql-fill,
+.rra-quill .ql-snow button.ql-active .ql-fill {
+  fill: #e3c998;
+}
+
+.rra-quill .ql-snow .ql-picker-options {
+  background-color: #16161b;
+  border-color: rgba(255, 255, 255, 0.12);
+}
