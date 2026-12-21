@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
 import {
   FiCalendar,
   FiCheckCircle,
@@ -13,38 +12,17 @@ import Swal from 'sweetalert2'
 import FileUploadBox from '@/components/ui/FileUploadBox'
 import RichTextEditor from '@/components/ui/RichTextEditor'
 import { isRichTextEmpty, sanitizeHtml } from '@/utils/sanitizeHtml'
-import { getLocalIsoDate } from '@/utils/timezone'
 
 const ANNUAL_LIMIT = 10
 const MONTHLY_LIMIT = 5
 
-const INITIAL_REQUESTS = [
-  {
-    id: 1,
-    type: 'cuti',
-    dates: ['2026-12-03', '2026-12-04'],
-    reasonHtml: '<p>Keperluan keluarga di luar kota.</p>',
-    files: [],
-    status: 'approved',
-    note: 'Disetujui oleh mstr-guru',
-  },
-  {
-    id: 2,
-    type: 'sakit',
-    dates: ['2026-11-18'],
-    reasonHtml: '<p>Demam tinggi, istirahat sesuai anjuran dokter.</p>',
-    files: ['surat-dokter-rs.pdf'],
-    status: 'recorded',
-    note: 'Langsung tercatat otomatis (tanpa approval)',
-  },
-]
-
-export default function GuruPengajuan() {
-  const { branch } = useOutletContext()
-  const todayIso = getLocalIsoDate(new Date(), branch.timezone)
-
-  const [activeTab, setActiveTab] = useState('cuti') // 'sakit' | 'izin' | 'cuti'
-  const [requests, setRequests] = useState(INITIAL_REQUESTS)
+export default function LeaveRequestManager({
+  todayIso,
+  approverLabel = 'atasan',
+  initialRequests = [],
+}) {
+  const [activeTab, setActiveTab] = useState('cuti') // 'cuti' | 'sakit' | 'izin'
+  const [requests, setRequests] = useState(initialRequests)
 
   // Form Sakit
   const [sakitDateInput, setSakitDateInput] = useState(todayIso)
@@ -65,7 +43,6 @@ export default function GuruPengajuan() {
   const [cutiReason, setCutiReason] = useState('')
   const [cutiFiles, setCutiFiles] = useState([])
 
-  // Hitung kuota cuti berdasarkan patokan utama tahunan
   const activeYear = todayIso.slice(0, 4)
   const activeMonth = todayIso.slice(0, 7)
 
@@ -86,8 +63,7 @@ export default function GuruPengajuan() {
   const canRequestCuti = effectiveMonthlyMax >= 2
 
   const addDateToList = (dateStr, list, setList) => {
-    if (!dateStr) return
-    if (list.includes(dateStr)) return
+    if (!dateStr || list.includes(dateStr)) return
     setList([...list, dateStr].sort())
   }
 
@@ -262,7 +238,7 @@ export default function GuruPengajuan() {
         reasonHtml: cutiReason,
         files: cutiFiles.map((f) => f.name),
         status: 'pending',
-        note: 'Menunggu persetujuan mstr-guru / atasan',
+        note: `Menunggu persetujuan ${approverLabel}`,
       },
       ...prev,
     ])
@@ -272,7 +248,7 @@ export default function GuruPengajuan() {
     Swal.fire({
       icon: 'success',
       title: 'Pengajuan Cuti Terkirim',
-      text: 'Pengajuan cuti masuk ke antrean approval mstr-guru.',
+      text: `Pengajuan cuti masuk ke antrean approval ${approverLabel}.`,
       background: '#141418',
       color: '#f4f4f5',
       confirmButtonColor: '#c9a96e',
@@ -287,14 +263,14 @@ export default function GuruPengajuan() {
         <p className="leading-relaxed">
           Menu ini dapat diakses dari <strong>mana saja</strong> (tidak memerlukan WiFi
           kantor). Pengajuan <strong>Sakit &amp; Izin</strong> langsung tercatat tanpa
-          approval, sedangkan <strong>Cuti</strong> memerlukan persetujuan atasan.
+          approval, sedangkan <strong>Cuti</strong> memerlukan persetujuan{' '}
+          <span className="text-[#e3c998] font-medium">{approverLabel}</span>.
         </p>
       </div>
 
       {/* Tabs + Konten */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="lg:col-span-7 rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-5 sm:p-7 backdrop-blur-xl">
-          {/* Tab Switcher */}
           <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-1.5">
             {[
               { key: 'cuti', label: 'Cuti' },
@@ -319,7 +295,6 @@ export default function GuruPengajuan() {
           {/* FORM CUTI */}
           {activeTab === 'cuti' && (
             <form onSubmit={handleSubmitCuti} className="mt-6 space-y-5">
-              {/* Widget Kuota Cuti */}
               <div className="grid grid-cols-2 gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
                 <div>
                   <p className="text-[11px] uppercase tracking-wider text-zinc-400">
@@ -350,7 +325,6 @@ export default function GuruPengajuan() {
                 </p>
               </div>
 
-              {/* Pemilih Multi-Tanggal Bebas */}
               <div>
                 <label className="mb-2 block text-xs font-medium text-zinc-300">
                   Pilih Tanggal Cuti ({cutiDates.length} dipilih · min 2, maks{' '}
@@ -398,7 +372,6 @@ export default function GuruPengajuan() {
                 )}
               </div>
 
-              {/* Pilih Salah Satu: Teks atau Upload File */}
               <div>
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-medium text-zinc-300">

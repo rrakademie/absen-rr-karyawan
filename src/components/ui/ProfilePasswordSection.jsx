@@ -1,10 +1,13 @@
 import { useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
 import { FiKey, FiLock, FiMapPin, FiUser } from 'react-icons/fi'
 import Swal from 'sweetalert2'
 
-export default function GuruProfil() {
-  const { profile, branch } = useOutletContext()
+export default function ProfilePasswordSection({
+  profile,
+  branchName,
+  zoneLabel,
+  supervisorLabel,
+}) {
   const [form, setForm] = useState({
     currentPassword: '',
     newPassword: '',
@@ -60,7 +63,6 @@ export default function GuruProfil() {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Info Akun */}
       <section className="lg:col-span-5 rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-6 backdrop-blur-xl space-y-5">
         <div className="flex items-center gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#c9a96e] to-[#dfbe84] font-serif text-2xl font-bold text-[#0a0a0c]">
@@ -88,7 +90,7 @@ export default function GuruProfil() {
               Cabang &amp; Zona
             </span>
             <span className="font-medium text-zinc-100">
-              {branch.name} ({profile.zoneLabel})
+              {branchName} ({zoneLabel})
             </span>
           </div>
           <div className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3.5 py-2.5">
@@ -96,12 +98,11 @@ export default function GuruProfil() {
               <FiLock size={14} className="text-[#c9a96e]" />
               Pantauan Atasan
             </span>
-            <span className="font-medium text-[#e3c998]">mstr-guru</span>
+            <span className="font-medium text-[#e3c998]">{supervisorLabel}</span>
           </div>
         </div>
       </section>
 
-      {/* Form Ganti Password Mandiri */}
       <section className="lg:col-span-7 rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-6 backdrop-blur-xl">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#c9a96e]">
           Keamanan Akun

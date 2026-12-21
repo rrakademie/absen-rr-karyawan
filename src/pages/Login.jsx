@@ -12,6 +12,7 @@ import {
   FiWifi,
 } from 'react-icons/fi'
 import Swal from 'sweetalert2'
+import { ROLE_CONFIG } from '@/data/rolesConfig'
 
 const BRANCHES = [
   { name: 'Bandung', zone: 'WIB', tz: 'Asia/Jakarta' },
@@ -86,18 +87,17 @@ export default function Login() {
     setTimeout(() => {
       setLoading(false)
       const normalized = email.trim().toLowerCase()
-      if (normalized.startsWith('guru')) {
-        navigate('/guru')
-        return
-      }
-      if (normalized.startsWith('mstr-guru')) {
-        navigate('/master-guru')
+      const matchedRole = Object.values(ROLE_CONFIG).find((cfg) =>
+        normalized.startsWith(cfg.key)
+      )
+      if (matchedRole) {
+        navigate(matchedRole.basePath)
         return
       }
       Swal.fire({
         icon: 'info',
-        title: 'Preview UI Role Lain',
-        html: `Saat ini preview dashboard yang sudah jadi adalah <b>Guru</b> (<code>guru@rra.co.id</code>) dan <b>Master Guru</b> (<code>mstr-guru@rra.co.id</code>).<br/><span style="font-size:13px;color:#9ca3af;">Email dimasukkan: ${email}</span>`,
+        title: 'Email Tidak Dikenali di Preview',
+        html: `Gunakan salah satu akun demo di bagian <b>Pilih Role</b> (misal <code>guru@rra.co.id</code>, <code>fo@rra.co.id</code>, <code>it_dev@rra.co.id</code>, <code>mstr-guru@rra.co.id</code>, <code>finance@rra.co.id</code>, dll).`,
         background: '#141418',
         color: '#f4f4f5',
         confirmButtonColor: '#c9a96e',

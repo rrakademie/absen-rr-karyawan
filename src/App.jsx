@@ -1,15 +1,31 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import GuruLayout from '@/components/layouts/GuruLayout'
-import MasterGuruLayout from '@/components/layouts/MasterGuruLayout'
-import GuruDashboard from '@/pages/guru/GuruDashboard'
-import GuruPengajuan from '@/pages/guru/GuruPengajuan'
-import GuruProfil from '@/pages/guru/GuruProfil'
-import GuruRiwayat from '@/pages/guru/GuruRiwayat'
+import AttendanceLayout from '@/components/layouts/AttendanceLayout'
+import ManagementLayout from '@/components/layouts/ManagementLayout'
+import AttendanceDashboard from '@/pages/attendance/AttendanceDashboard'
+import AttendancePengajuan from '@/pages/attendance/AttendancePengajuan'
+import AttendanceProfil from '@/pages/attendance/AttendanceProfil'
+import AttendanceRiwayat from '@/pages/attendance/AttendanceRiwayat'
+import ItWifiSettings from '@/pages/it/ItWifiSettings'
 import Login from '@/pages/Login'
-import MasterGuruDashboard from '@/pages/master-guru/MasterGuruDashboard'
-import MasterGuruKaryawan from '@/pages/master-guru/MasterGuruKaryawan'
-import MasterGuruLaporan from '@/pages/master-guru/MasterGuruLaporan'
-import MasterGuruPersetujuan from '@/pages/master-guru/MasterGuruPersetujuan'
+import ManagementDashboard from '@/pages/management/ManagementDashboard'
+import ManagementEmployees from '@/pages/management/ManagementEmployees'
+import ManagementPersetujuan from '@/pages/management/ManagementPersetujuan'
+import ManagementReports from '@/pages/management/ManagementReports'
+
+const ATTENDANCE_ROUTES = [
+  { path: '/guru', roleKey: 'guru' },
+  { path: '/fo', roleKey: 'fo' },
+  { path: '/it-dev', roleKey: 'it_dev' },
+  { path: '/media', roleKey: 'media' },
+]
+
+const MANAGEMENT_ROUTES = [
+  { path: '/master-guru', roleKey: 'mstr-guru' },
+  { path: '/master-aff-fo', roleKey: 'mstr-aff-fo' },
+  { path: '/finance', roleKey: 'finance' },
+  { path: '/gen-man', roleKey: 'gen-man' },
+  { path: '/direktur', roleKey: 'direktur' },
+]
 
 export default function App() {
   return (
@@ -17,21 +33,36 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
 
-        {/* Portal Guru */}
-        <Route path="/guru" element={<GuruLayout />}>
-          <Route index element={<GuruDashboard />} />
-          <Route path="pengajuan" element={<GuruPengajuan />} />
-          <Route path="riwayat" element={<GuruRiwayat />} />
-          <Route path="profil" element={<GuruProfil />} />
-        </Route>
+        {/* Portal Karyawan (1 set halaman, dibedakan oleh roleConfig) */}
+        {ATTENDANCE_ROUTES.map(({ path, roleKey }) => (
+          <Route
+            key={path}
+            path={path}
+            element={<AttendanceLayout roleKey={roleKey} />}
+          >
+            <Route index element={<AttendanceDashboard />} />
+            <Route path="pengajuan" element={<AttendancePengajuan />} />
+            <Route path="riwayat" element={<AttendanceRiwayat />} />
+            {roleKey === 'it_dev' && (
+              <Route path="wifi-cabang" element={<ItWifiSettings />} />
+            )}
+            <Route path="profil" element={<AttendanceProfil />} />
+          </Route>
+        ))}
 
-        {/* Portal Master Guru (mstr-guru) */}
-        <Route path="/master-guru" element={<MasterGuruLayout />}>
-          <Route index element={<MasterGuruDashboard />} />
-          <Route path="persetujuan" element={<MasterGuruPersetujuan />} />
-          <Route path="kelola-guru" element={<MasterGuruKaryawan />} />
-          <Route path="laporan" element={<MasterGuruLaporan />} />
-        </Route>
+        {/* Portal Pemantau / Atasan (1 set halaman, dibedakan oleh roleConfig & scopeRoles) */}
+        {MANAGEMENT_ROUTES.map(({ path, roleKey }) => (
+          <Route
+            key={path}
+            path={path}
+            element={<ManagementLayout roleKey={roleKey} />}
+          >
+            <Route index element={<ManagementDashboard />} />
+            <Route path="persetujuan" element={<ManagementPersetujuan />} />
+            <Route path="kelola-karyawan" element={<ManagementEmployees />} />
+            <Route path="laporan" element={<ManagementReports />} />
+          </Route>
+        ))}
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

@@ -1,26 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import GuruSidebar from '@/components/layouts/GuruSidebar'
+import AttendanceSidebar from '@/components/layouts/AttendanceSidebar'
 import TopNavbar from '@/components/layouts/TopNavbar'
+import { INITIAL_BRANCH_NETWORKS } from '@/data/demoData'
+import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
 import { getZoneLabel } from '@/utils/timezone'
 
-const PAGE_TITLES = {
-  '/guru': 'Absensi Guru',
-  '/guru/pengajuan': 'Pengajuan Cuti, Sakit & Izin',
-  '/guru/riwayat': 'Riwayat Kehadiran Guru',
-  '/guru/profil': 'Profil & Kata Sandi',
-}
-
-const SIM_BRANCHES = [
-  { code: 'BDG', name: 'Bandung', timezone: 'Asia/Jakarta' },
-  { code: 'BDL', name: 'Bandar Lampung', timezone: 'Asia/Jakarta' },
-  { code: 'KRW', name: 'Karawang', timezone: 'Asia/Jakarta' },
-  { code: 'YOG', name: 'Yogyakarta', timezone: 'Asia/Jakarta' },
-  { code: 'DPS', name: 'Bali', timezone: 'Asia/Makassar' },
-]
-
-export default function GuruLayout() {
+export default function AttendanceLayout({ roleKey }) {
   const location = useLocation()
+  const roleConfig = ROLE_CONFIG[roleKey] || ROLE_CONFIG.guru
+
   const [isSidebarOpen, setIsSidebarOpen] = useState(
     () => typeof window !== 'undefined' && window.innerWidth >= 1024
   )
@@ -28,12 +17,14 @@ export default function GuruLayout() {
     () => typeof window !== 'undefined' && window.innerWidth < 1024
   )
 
-  // State simulasi preview UI (Guru wajib WFO)
-  const [branchCode, setBranchCode] = useState('BDG')
+  const [branchCode, setBranchCode] = useState(roleConfig.defaultBranch || 'BDG')
   const [isOfficeWifi, setIsOfficeWifi] = useState(true)
+  const [workMode, setWorkMode] = useState(roleConfig.defaultWorkMode || 'WFO')
+  const [isHybridWfhToday, setIsHybridWfhToday] = useState(true)
+  const [branchNetworks, setBranchNetworks] = useState(INITIAL_BRANCH_NETWORKS)
 
   const branch =
-    SIM_BRANCHES.find((b) => b.code === branchCode) || SIM_BRANCHES[0]
+    BRANCH_OPTIONS.find((b) => b.code === branchCode) || BRANCH_OPTIONS[0]
 
   useEffect(() => {
     const handleResize = () => {
@@ -45,15 +36,24 @@ export default function GuruLayout() {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
+  const effectiveWorkMode = roleConfig.allowWfh ? workMode : 'WFO'
+
   const profile = {
-    name: 'Nadia Putri, S.Pd',
-    initial: 'N',
-    email: 'guru@rra.co.id',
-    role: 'guru',
-    position: 'Pengajar Bahasa Jerman',
+    ...roleConfig.sampleUser,
+    role: roleConfig.key,
+    roleLabel: roleConfig.label,
     branchName: branch.name,
     zoneLabel: getZoneLabel(branch.timezone),
-    workMode: 'WFO',
+    workMode: effectiveWorkMode,
+  }
+
+  const getPageTitle = () => {
+    const path = location.pathname
+    if (path.endsWith('/pengajuan')) return `Pengajuan Cuti, Sakit & Izin · ${roleConfig.label}`
+    if (path.endsWith('/riwayat')) return `Riwayat Kehadiran · ${roleConfig.label}`
+    if (path.endsWith('/wifi-cabang')) return 'Pengaturan WiFi Cabang (Eksklusif IT)'
+    if (path.endsWith('/profil')) return `Profil & Kata Sandi · ${roleConfig.label}`
+    return `Absensi ${roleConfig.label}`
   }
 
   return (
@@ -72,11 +72,12 @@ export default function GuruLayout() {
         />
       )}
 
-      <GuruSidebar
+      <AttendanceSidebar
         isSidebarOpen={isSidebarOpen}
         isMobile={isMobile}
         setIsSidebarOpen={setIsSidebarOpen}
         profile={profile}
+        roleConfig={roleConfig}
       />
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col lg:h-dvh lg:overflow-y-auto">
@@ -84,14 +85,15 @@ export default function GuruLayout() {
           setIsSidebarOpen={setIsSidebarOpen}
           branch={branch}
           isOfficeWifi={isOfficeWifi}
-          pageTitle={PAGE_TITLES[location.pathname] || 'Portal Guru'}
+          pageTitle={getPageTitle()}
         />
 
         {/* Bar Simulasi UI Preview */}
         <div className="border-b border-white/[0.06] bg-[#121216]/75 px-4 py-2.5 sm:px-6">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-[#c9a96e]">
-              Simulasi Kondisi Guru (WFO · Wajib WiFi Kantor):
+              Simulasi Kondisi {roleConfig.label}
+              {!roleConfig.allowWfh ? ' (Full WFO · Wajib WiFi)' : ''}:
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <select
@@ -99,7 +101,7 @@ export default function GuruLayout() {
                 onChange={(e) => setBranchCode(e.target.value)}
                 className="rounded-lg border border-white/10 bg-[#18181d] px-2.5 py-1 text-xs text-zinc-200 outline-none focus:border-[#c9a96e]/60"
               >
-                {SIM_BRANCHES.map((b) => (
+                {BRANCH_OPTIONS.map((b) => (
                   <option key={b.code} value={b.code}>
                     {b.name} ({getZoneLabel(b.timezone)})
                   </option>
@@ -117,6 +119,41 @@ export default function GuruLayout() {
               >
                 WiFi Kantor: {isOfficeWifi ? 'ON' : 'OFF'}
               </button>
+
+              {roleConfig.allowWfh && (
+                <>
+                  <div className="flex overflow-hidden rounded-lg border border-white/10 bg-white/[0.03]">
+                    {['WFO', 'HYBRID', 'WFH'].map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setWorkMode(mode)}
+                        className={`px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                          workMode === mode
+                            ? 'bg-[#c9a96e] text-[#0a0a0c]'
+                            : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+
+                  {workMode === 'HYBRID' && (
+                    <button
+                      type="button"
+                      onClick={() => setIsHybridWfhToday((v) => !v)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                        isHybridWfhToday
+                          ? 'border-sky-500/35 bg-sky-500/15 text-sky-300'
+                          : 'border-white/15 bg-white/[0.04] text-zinc-300'
+                      }`}
+                    >
+                      Hari Ini: {isHybridWfhToday ? 'Hari WFH' : 'Hari WFO'}
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -125,10 +162,14 @@ export default function GuruLayout() {
           <div className="mx-auto w-full max-w-6xl">
             <Outlet
               context={{
+                roleConfig,
                 branch,
-                branches: SIM_BRANCHES,
                 isOfficeWifi,
+                workMode: effectiveWorkMode,
+                isHybridWfhToday,
                 profile,
+                branchNetworks,
+                setBranchNetworks,
               }}
             />
           </div>
@@ -137,3 +178,4 @@ export default function GuruLayout() {
     </div>
   )
 }
+

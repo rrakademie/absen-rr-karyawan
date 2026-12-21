@@ -133,8 +133,9 @@ Role **`guru` tidak memiliki opsi WFH maupun Hybrid** (guru wajib hadir WFO meng
 
 #### 3. Alur Eksekusi WFH (`it_dev`, `fo`, `media`)
 - Bebas jaringan (tidak perlu WiFi kantor).
-- Tidak perlu tombol Absen Pulang: karyawan mengisi form **WFH** (`react-quill-new` textarea **wajib**, upload file **opsional** `PDF/PNG/JPG` maks **3 MB/file**, multi-file) → klik **Submit / Kirim** (maks **1x per hari**).
-- Waktu kirim tercatat sebagai waktu absen WFH, lalu menunggu verifikasi (`Approve / Reject`) atasan.
+- Alur 2 langkah (tanpa tombol Absen Pulang):
+  1. **Absen Masuk WFH:** Karyawan menekan tombol **Mulai Kerja** → mencatat `check_in_at` (status **`WFH (Sedang Bekerja)`**).
+  2. **Submit Laporan Kerja (Pengganti Absen Pulang):** Setelah selesai bekerja, karyawan mengisi form **WFH** (`react-quill-new` textarea **wajib**, upload file **opsional** `PDF/PNG/JPG` maks **3 MB/file**, multi-file) → klik **Submit / Kirim** → mencatat `check_out_at` dan status menjadi **`WFH (Menunggu Approval)`** sampai diverifikasi atasan.
 
 ### D. Pengajuan Sakit, Izin, & Cuti (Bebas Jaringan)
 - **Sakit & Izin TIDAK memerlukan Approve / Reject:** begitu disubmit oleh karyawan, status langsung tercatat (`recorded`) dan otomatis tampil di rekap absensi pada tanggal tersebut agar atasan tinggal memantau dan melihat buktinya.
@@ -267,7 +268,7 @@ CREATE TABLE attendances (
   attendance_date DATE NOT NULL COMMENT 'Tanggal lokal sesuai timezone cabang saat absen',
   work_type ENUM('WFO', 'WFH') NOT NULL,
   check_in_at DATETIME NULL COMMENT 'Disimpan dalam UTC',
-  check_out_at DATETIME NULL COMMENT 'Disimpan dalam UTC; NULL jika belum/lupa pulang atau WFH',
+  check_out_at DATETIME NULL COMMENT 'Disimpan dalam UTC; waktu pulang WFO atau waktu submit laporan WFH',
   check_in_ip VARCHAR(64) NULL,
   check_out_ip VARCHAR(64) NULL,
   wfh_report TEXT NULL COMMENT 'HTML/teks laporan kerja WFH',
@@ -343,6 +344,7 @@ CREATE TABLE leave_attachments (
 >   - `leave_type = 'cuti'` & `status = 'approved'` → **`Cuti`**
 > - Jika tidak, cek `attendances`:
 >   - `work_type = 'WFH'`:
+>     - Jika `check_out_at IS NULL` → **`WFH (Sedang Bekerja)`**
 >     - Jika `wfh_approval_status = 'pending'` → **`WFH (Menunggu Approval)`**
 >     - Jika `wfh_approval_status = 'approved'` → **`WFH`**
 >     - Jika `wfh_approval_status = 'rejected'` → **`WFH (Ditolak)`**
@@ -366,7 +368,8 @@ CREATE TABLE leave_attachments (
 - `GET /api/attendance/history` — Riwayat absensi pribadi (filter bulan & tahun)
 - `POST /api/attendance/check-in` — *(Middleware: `requireOfficeWifi`)* Catat Absen Datang WFO
 - `POST /api/attendance/check-out` — *(Middleware: `requireOfficeWifi`)* Catat Absen Pulang WFO
-- `POST /api/attendance/wfh` — *(Multipart form, khusus `it_dev`, `fo`, `media`)* Submit laporan WFH (textarea wajib + multi-file opsional maks 3MB) → `wfh_approval_status = 'pending'`
+- `POST /api/attendance/wfh/start` — *(khusus `it_dev`, `fo`, `media`)* Catat absen masuk WFH (**Mulai Kerja**, bebas jaringan)
+- `POST /api/attendance/wfh/submit` — *(Multipart form, khusus `it_dev`, `fo`, `media`)* Submit laporan akhir WFH (textarea wajib + multi-file opsional maks 3MB) → mencatat `check_out_at` & `wfh_approval_status = 'pending'`
 
 ### Pengajuan WFH / Hybrid (Layer 1 — Bebas Jaringan, khusus `it_dev`, `fo`, `media`)
 - `GET /api/wfh-requests/my` — Daftar pengajuan WFH/Hybrid pribadi beserta statusnya
@@ -445,15 +448,15 @@ absensi-rra/
 │   ├── components/
 │   │   ├── auth/
 │   │   │   └── ProtectedRoute.jsx
-│   │   ├── layouts/              # KaryawanLayout, KaryawanSidebar, ManagementLayout, ManagementSidebar, Navbar
-│   │   └── ui/                   # CustomModal, Pagination, RichTextEditor, SafeHtml, dll.
-│   ├── data/                     # Data konstan / mapping role & cabang
+│   │   ├── layouts/              # AttendanceLayout, AttendanceSidebar, ManagementLayout, ManagementSidebar, TopNavbar, ManagementNavbar
+│   │   └── ui/                   # LeaveRequestManager, ProfilePasswordSection, FileUploadBox, RichTextEditor, dll.
+│   ├── data/                     # rolesConfig.js (ROLE_CONFIG untuk 9 role) & demoData.js
 │   ├── hooks/                    # Custom hooks
 │   ├── pages/
 │   │   ├── Login.jsx
-│   │   ├── karyawan/             # Absensi WFO/WFH, Pengajuan WFH/Sakit/Izin/Cuti, Riwayat, Ganti Password
-│   │   ├── it/                   # Menu khusus it_dev: Pengaturan IP WiFi Cabang
-│   │   └── management/           # Unified Dashboard untuk mstr-guru, mstr-aff-fo, finance, gen-man, direktur
+│   │   ├── attendance/           # 1 set halaman DRY untuk guru, fo, it_dev, media (dibedakan via ROLE_CONFIG)
+│   │   ├── it/                   # Menu eksklusif it_dev: Pengaturan IP WiFi Cabang
+│   │   └── management/           # 1 set halaman DRY untuk mstr-guru, mstr-aff-fo, finance, gen-man, direktur
 │   ├── utils/                    # auth.js, axios.js, sanitizeHtml.js, toast.js, exportPdf.js, timezone.js
 │   ├── App.jsx
 │   └── index.css

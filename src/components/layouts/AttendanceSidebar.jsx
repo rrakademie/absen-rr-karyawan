@@ -1,34 +1,43 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  FiBarChart2,
-  FiCheckSquare,
+  FiCalendar,
   FiChevronLeft,
-  FiEye,
+  FiClock,
+  FiFileText,
   FiHome,
+  FiLock,
   FiLogOut,
-  FiUsers,
+  FiWifi,
   FiX,
 } from 'react-icons/fi'
 
-const masterGuruMenuItems = [
-  { name: 'Monitoring Guru', icon: FiHome, path: '/master-guru' },
-  {
-    name: 'Persetujuan & Pantau',
-    icon: FiCheckSquare,
-    path: '/master-guru/persetujuan',
-  },
-  { name: 'Kelola Data Guru', icon: FiUsers, path: '/master-guru/kelola-guru' },
-  { name: 'Laporan & Export', icon: FiBarChart2, path: '/master-guru/laporan' },
-]
-
-export default function MasterGuruSidebar({
+export default function AttendanceSidebar({
   isSidebarOpen,
   isMobile,
   setIsSidebarOpen,
-  pendingBadgeCount = 0,
+  profile,
+  roleConfig,
 }) {
   const location = useLocation()
   const navigate = useNavigate()
+  const { basePath, canManageWifi, portalLabel } = roleConfig
+
+  const menuItems = [
+    { name: 'Absensi Hari Ini', icon: FiHome, path: basePath },
+    { name: 'Pengajuan Cuti / Izin', icon: FiFileText, path: `${basePath}/pengajuan` },
+    { name: 'Riwayat Kehadiran', icon: FiCalendar, path: `${basePath}/riwayat` },
+    ...(canManageWifi
+      ? [
+          {
+            name: 'Setting WiFi Cabang',
+            icon: FiWifi,
+            path: `${basePath}/wifi-cabang`,
+            badge: 'IT',
+          },
+        ]
+      : []),
+    { name: 'Profil & Password', icon: FiLock, path: `${basePath}/profil` },
+  ]
 
   const sidebarWidth = isMobile
     ? isSidebarOpen
@@ -55,7 +64,7 @@ export default function MasterGuruSidebar({
           {showLabels && (
             <div className="min-w-0">
               <p className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c9a96e]">
-                Master Guru
+                {portalLabel}
               </p>
               <p className="truncate text-xs text-zinc-400">
                 Rudi Russel Akademie
@@ -88,42 +97,39 @@ export default function MasterGuruSidebar({
         )}
       </div>
 
-      {/* Master Role Card */}
+      {/* Profile Pill */}
       {showLabels && (
-        <div className="mx-4 mt-4 rounded-2xl border border-[#c9a96e]/20 bg-[#c9a96e]/[0.05] p-3.5">
+        <div className="mx-4 mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#c9a96e] to-[#dfbe84] font-serif text-base font-bold text-[#0a0a0c]">
-              MG
+              {profile.initial}
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">
-                Koordinator Pengajar
+                {profile.name}
               </p>
-              <p className="truncate text-[11px] text-[#e3c998]">
-                Role: mstr-guru
+              <p className="truncate text-[11px] text-[#c9a96e]">
+                Role: {profile.role} · {profile.branchName}
               </p>
             </div>
           </div>
           <div className="mt-2.5 flex items-center justify-between border-t border-white/[0.06] pt-2 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <FiEye size={12} className="text-[#c9a96e]" />
-              Scope: Khusus Guru
+            <span className="inline-flex items-center gap-1">
+              <FiClock size={12} className="text-[#c9a96e]" />
+              Zona {profile.zoneLabel}
             </span>
-            <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-zinc-300">
-              Pemantau
+            <span className="rounded-md bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-zinc-300">
+              {profile.workMode}
             </span>
           </div>
         </div>
       )}
 
-      {/* Nav Links */}
+      {/* Navigation Links */}
       <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
-        {masterGuruMenuItems.map((item) => {
+        {menuItems.map((item) => {
           const Icon = item.icon
           const active = location.pathname === item.path
-          const showBadge =
-            item.path === '/master-guru/persetujuan' && pendingBadgeCount > 0
-
           return (
             <Link
               key={item.path}
@@ -143,9 +149,9 @@ export default function MasterGuruSidebar({
                 />
                 {showLabels && <span className="truncate">{item.name}</span>}
               </span>
-              {showLabels && showBadge && (
-                <span className="shrink-0 rounded-full border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                  {pendingBadgeCount}
+              {showLabels && item.badge && (
+                <span className="shrink-0 rounded-md border border-sky-500/35 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                  {item.badge}
                 </span>
               )}
             </Link>

@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react'
 import { FiEye, FiGlobe, FiMenu } from 'react-icons/fi'
 import { formatFullDateByZone, formatTimeByZone } from '@/utils/timezone'
 
-export default function MasterGuruNavbar({ setIsSidebarOpen, pageTitle }) {
+export default function ManagementNavbar({
+  setIsSidebarOpen,
+  pageTitle,
+  subtitle = 'Monitoring 5 Cabang',
+}) {
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -27,7 +31,7 @@ export default function MasterGuruNavbar({ setIsSidebarOpen, pageTitle }) {
             {pageTitle}
           </h1>
           <p className="hidden sm:block truncate text-xs text-zinc-400 capitalize">
-            {formatFullDateByZone(now, 'Asia/Jakarta')} · Monitoring 5 Cabang
+            {formatFullDateByZone(now, 'Asia/Jakarta')} · {subtitle}
           </p>
         </div>
       </div>

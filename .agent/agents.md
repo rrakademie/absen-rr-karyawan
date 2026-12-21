@@ -35,3 +35,12 @@ Seluruh halaman UI di proyek `absensi-rra` **wajib** konsisten menggunakan tema 
 - Ikuti struktur folder `C:/react-project/rudi-russel-v2` (`src/components/auth`, `src/components/layouts`, `src/components/ui`, `src/pages/*`, `src/utils`, `src/hooks`, `src/data`, dan `backend/scripts/`, `backend/src/controllers|middleware|routes|utils|config`).
 - Ikuti aturan bisnis, RBAC, multi-timezone (`Asia/Jakarta` WIB & `Asia/Makassar` WITA), dan skema database di [SETUP_AND_SYSTEM_DESIGN.md](file:///c:/React-Project/absensi-rra/SETUP_AND_SYSTEM_DESIGN.md).
 
+## 4. Prinsip D-R-Y (Don't Repeat Yourself) & Anti-Spaghetti Code
+- **Satu Sumber Kebenaran (Single Source of Truth):** Jangan menduplikasi file halaman, layout, sidebar, atau logika bisnis yang identik antar role (`guru`, `fo`, `it_dev`, `media`, `mstr-guru`, `mstr-aff-fo`, `finance`, `gen-man`, `direktur`). Gunakan konfigurasi terpusat ([rolesConfig.js](file:///c:/React-Project/absensi-rra/src/data/rolesConfig.js) di frontend dan `ROLE_SCOPE_MAP` di backend) lalu bedakan perilaku lewat kondisi yang bersih (`allowWfh`, `canManageWifi`, `scopeRoles`, `supportsWfh`).
+- **Ekstrak Komponen & Helper Bersama:** Jika ada logika atau blok UI yang muncul lebih dari sekali (upload file, rich text editor, pengajuan cuti/sakit/izin, ganti password, konversi timezone, sanitasi HTML, validasi WiFi/role), wajib jadikan komponen reusable di `src/components/ui/` atau helper di `src/utils/` & `backend/src/utils/`.
+- **Anti-Spaghetti Code (Separation of Concerns):**
+  - **Backend:** Pisahkan tegas antara `routes/` (routing), `middleware/` (auth, role scope, IP WiFi, multer upload), `controllers/` (alur request-response), dan `utils/` (perhitungan kuota cuti, timezone, export Excel).
+  - **Frontend:** Gunakan layout terpadu (`AttendanceLayout` untuk karyawan & `ManagementLayout` untuk atasan/pemantau) serta hindari *copy-paste* komponen antar halaman.
+- **Fungsi Ringkas & *Early Return*:** Buat fungsi kecil yang fokus satu tujuan dengan nesting dangkal (gunakan `if (...) return` lebih awal daripada `if/else` bertumpuk), serta hindari hardcode konstanta yang berulang (zona waktu, batas ukuran file, limit cuti) di banyak file.
+
+

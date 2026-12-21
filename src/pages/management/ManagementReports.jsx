@@ -4,16 +4,21 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { FiDownload, FiFileText, FiFilter } from 'react-icons/fi'
 import Swal from 'sweetalert2'
-import { BRANCH_OPTIONS } from '@/data/masterGuruDemo'
+import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
 import { getZoneLabel } from '@/utils/timezone'
 
-export default function MasterGuruLaporan() {
-  const { employees, attendances } = useOutletContext()
+export default function ManagementReports() {
+  const { roleConfig, employees, attendances } = useOutletContext()
   const [branchFilter, setBranchFilter] = useState('ALL')
+  const [roleFilter, setRoleFilter] = useState('ALL')
   const [month, setMonth] = useState('2026-12')
 
+  const hasMultiRoleScope = roleConfig.scopeRoles.length > 1
+
   const filteredEmployees = employees.filter(
-    (e) => branchFilter === 'ALL' || e.branchCode === branchFilter
+    (e) =>
+      (branchFilter === 'ALL' || e.branchCode === branchFilter) &&
+      (roleFilter === 'ALL' || e.role === roleFilter)
   )
 
   const summaryRows = filteredEmployees.map((emp) => {
@@ -26,9 +31,11 @@ export default function MasterGuruLaporan() {
     return {
       id: emp.id,
       fullName: emp.fullName,
+      role: emp.role,
       branch: `${emp.branchName} (${getZoneLabel(emp.timezone)})`,
       wfoComplete: countStatus('Absen Pulang') + countStatus('Absen Datang'),
       incomplete: countStatus('Belum Absen Pulang'),
+      wfh: countStatus('WFH'),
       sakit: countStatus('Sakit'),
       izin: countStatus('Izin'),
       cuti: countStatus('Cuti'),
@@ -38,48 +45,54 @@ export default function MasterGuruLaporan() {
   const handleExportPdf = () => {
     const doc = new jsPDF({ orientation: 'landscape' })
     doc.setFontSize(15)
-    doc.text('Laporan Kehadiran Guru (WFO) — Rudi Russel Akademie', 14, 16)
+    doc.text(`Laporan Kehadiran (${roleConfig.label}) — Rudi Russel Akademie`, 14, 16)
     doc.setFontSize(10)
     doc.text(
-      `Periode: ${month} | Filter Cabang: ${branchFilter} | Role Pemantau: mstr-guru`,
+      `Periode: ${month} | Cabang: ${branchFilter} | Role: ${roleFilter} | Pemantau: ${roleConfig.key}`,
       14,
       23
     )
 
+    const headers = [
+      'Nama',
+      ...(hasMultiRoleScope ? ['Role'] : []),
+      'Cabang & Zona',
+      'WFO',
+      'Belum Pulang',
+      ...(roleConfig.supportsWfh ? ['WFH'] : []),
+      'Sakit',
+      'Izin',
+      'Cuti',
+    ]
+
+    const body = summaryRows.map((r) => [
+      r.fullName,
+      ...(hasMultiRoleScope ? [r.role] : []),
+      r.branch,
+      r.wfoComplete,
+      r.incomplete,
+      ...(roleConfig.supportsWfh ? [r.wfh] : []),
+      r.sakit,
+      r.izin,
+      r.cuti,
+    ])
+
     autoTable(doc, {
       startY: 29,
-      head: [
-        [
-          'Nama Guru',
-          'Cabang & Zona',
-          'Hadir WFO',
-          'Belum Pulang',
-          'Sakit',
-          'Izin',
-          'Cuti',
-        ],
-      ],
-      body: summaryRows.map((r) => [
-        r.fullName,
-        r.branch,
-        r.wfoComplete,
-        r.incomplete,
-        r.sakit,
-        r.izin,
-        r.cuti,
-      ]),
+      head: [headers],
+      body,
       styles: { fontSize: 9 },
       headStyles: { fillColor: [20, 20, 24], textColor: [227, 201, 152] },
     })
 
-    doc.save(`laporan-absensi-guru-${month}.pdf`)
+    doc.save(`laporan-absensi-${roleConfig.key}-${month}.pdf`)
   }
 
   const handleExportExcel = () => {
     Swal.fire({
       icon: 'info',
       title: 'Export Excel (.xlsx)',
-      html: `Saat backend aktif, tombol ini mengunduh file <b>.xlsx</b> rapi dari <code>GET /api/management/reports/export/excel?month=${month}&amp;branch=${branchFilter}</code> (menggunakan <b>exceljs</b>).<br/><br/><span style="font-size:12px;color:#a1a1aa;">Untuk saat ini, tombol Export PDF di sebelahnya sudah bisa langsung diuji download file PDF.</span>`,
+      html: `Saat backend aktif, tombol ini mengunduh file <b>.xlsx</b> dari <code>GET /api/management/reports/export/excel?month=${month}&amp;branch=${branchFilter}&amp;role=${roleFilter}</code>.`,
       background: '#141418',
       color: '#f4f4f5',
       confirmButtonColor: '#c9a96e',
@@ -88,7 +101,6 @@ export default function MasterGuruLaporan() {
 
   return (
     <div className="space-y-6">
-      {/* Filter & Export Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 backdrop-blur-xl">
         <div className="flex flex-wrap items-center gap-2.5">
           <FiFilter className="text-[#c9a96e]" size={15} />
@@ -98,11 +110,26 @@ export default function MasterGuruLaporan() {
             onChange={(e) => setMonth(e.target.value)}
             className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           />
+          {hasMultiRoleScope && (
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
+            >
+              <option value="ALL">Semua Role</option>
+              {roleConfig.scopeRoles.map((rKey) => (
+                <option key={rKey} value={rKey}>
+                  {ROLE_CONFIG[rKey]?.label || rKey}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             value={branchFilter}
             onChange={(e) => setBranchFilter(e.target.value)}
             className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           >
+            <option value="ALL">Semua Cabang</option>
             {BRANCH_OPTIONS.map((b) => (
               <option key={b.code} value={b.code}>
                 {b.name}
@@ -131,21 +158,25 @@ export default function MasterGuruLaporan() {
         </div>
       </div>
 
-      {/* Rekap Table Desktop */}
+      {/* Desktop Table */}
       <div className="hidden md:block overflow-hidden rounded-3xl border border-white/[0.09] bg-[#121216]/90 backdrop-blur-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-white/[0.08] bg-white/[0.02] text-[11px] uppercase tracking-wider text-zinc-400">
-                <th className="px-5 py-4 font-semibold">Nama Guru</th>
-                <th className="px-5 py-4 font-semibold">Cabang &amp; Zona</th>
-                <th className="px-4 py-4 font-semibold text-center">Hadir WFO</th>
-                <th className="px-4 py-4 font-semibold text-center">
+                <th className="px-5 py-4 font-semibold">Nama</th>
+                {hasMultiRoleScope && <th className="px-4 py-4 font-semibold">Role</th>}
+                <th className="px-4 py-4 font-semibold">Cabang &amp; Zona</th>
+                <th className="px-3 py-4 font-semibold text-center">WFO</th>
+                <th className="px-3 py-4 font-semibold text-center">
                   Belum Pulang
                 </th>
-                <th className="px-4 py-4 font-semibold text-center">Sakit</th>
-                <th className="px-4 py-4 font-semibold text-center">Izin</th>
-                <th className="px-4 py-4 font-semibold text-center">Cuti</th>
+                {roleConfig.supportsWfh && (
+                  <th className="px-3 py-4 font-semibold text-center">WFH</th>
+                )}
+                <th className="px-3 py-4 font-semibold text-center">Sakit</th>
+                <th className="px-3 py-4 font-semibold text-center">Izin</th>
+                <th className="px-3 py-4 font-semibold text-center">Cuti</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
@@ -154,20 +185,32 @@ export default function MasterGuruLaporan() {
                   <td className="px-5 py-4 font-medium text-white">
                     {row.fullName}
                   </td>
-                  <td className="px-5 py-4 text-xs text-zinc-300">{row.branch}</td>
-                  <td className="px-4 py-4 text-center font-mono text-xs text-emerald-300">
+                  {hasMultiRoleScope && (
+                    <td className="px-4 py-4">
+                      <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-[#e3c998]">
+                        {row.role}
+                      </span>
+                    </td>
+                  )}
+                  <td className="px-4 py-4 text-xs text-zinc-300">{row.branch}</td>
+                  <td className="px-3 py-4 text-center font-mono text-xs text-emerald-300">
                     {row.wfoComplete}
                   </td>
-                  <td className="px-4 py-4 text-center font-mono text-xs text-amber-300">
+                  <td className="px-3 py-4 text-center font-mono text-xs text-amber-300">
                     {row.incomplete}
                   </td>
-                  <td className="px-4 py-4 text-center font-mono text-xs text-zinc-200">
+                  {roleConfig.supportsWfh && (
+                    <td className="px-3 py-4 text-center font-mono text-xs text-sky-300">
+                      {row.wfh}
+                    </td>
+                  )}
+                  <td className="px-3 py-4 text-center font-mono text-xs text-zinc-200">
                     {row.sakit}
                   </td>
-                  <td className="px-4 py-4 text-center font-mono text-xs text-zinc-200">
+                  <td className="px-3 py-4 text-center font-mono text-xs text-zinc-200">
                     {row.izin}
                   </td>
-                  <td className="px-4 py-4 text-center font-mono text-xs text-[#e3c998]">
+                  <td className="px-3 py-4 text-center font-mono text-xs text-[#e3c998]">
                     {row.cuti}
                   </td>
                 </tr>
@@ -185,10 +228,17 @@ export default function MasterGuruLaporan() {
             className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 space-y-3"
           >
             <div>
-              <p className="text-sm font-semibold text-white">{row.fullName}</p>
+              <p className="text-sm font-semibold text-white">
+                {row.fullName}{' '}
+                {hasMultiRoleScope && (
+                  <span className="ml-1 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e3c998]">
+                    {row.role}
+                  </span>
+                )}
+              </p>
               <p className="text-[11px] text-[#c9a96e]">{row.branch}</p>
             </div>
-            <div className="grid grid-cols-5 gap-2 rounded-xl bg-white/[0.03] p-2.5 text-center text-[11px]">
+            <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/[0.03] p-2.5 text-center text-[11px]">
               <div>
                 <p className="text-zinc-500">WFO</p>
                 <p className="font-mono font-semibold text-emerald-300">
@@ -196,11 +246,17 @@ export default function MasterGuruLaporan() {
                 </p>
               </div>
               <div>
-                <p className="text-zinc-500">Blm Plg</p>
+                <p className="text-zinc-500">Belum Pulang</p>
                 <p className="font-mono font-semibold text-amber-300">
                   {row.incomplete}
                 </p>
               </div>
+              {roleConfig.supportsWfh && (
+                <div>
+                  <p className="text-zinc-500">WFH</p>
+                  <p className="font-mono font-semibold text-sky-300">{row.wfh}</p>
+                </div>
+              )}
               <div>
                 <p className="text-zinc-500">Sakit</p>
                 <p className="font-mono text-zinc-200">{row.sakit}</p>
@@ -220,3 +276,4 @@ export default function MasterGuruLaporan() {
     </div>
   )
 }
+

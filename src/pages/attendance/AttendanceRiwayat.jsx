@@ -1,79 +1,36 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { FiFilter } from 'react-icons/fi'
+import { INITIAL_ATTENDANCES } from '@/data/demoData'
 import { getZoneLabel } from '@/utils/timezone'
 
-const SAMPLE_HISTORY = [
-  {
-    id: 1,
-    date: '2026-12-21',
-    status: 'Absen Datang',
-    mode: 'WFO',
-    checkIn: '08:12',
-    checkOut: '-',
-  },
-  {
-    id: 2,
-    date: '2026-12-19',
-    status: 'Absen Pulang',
-    mode: 'WFO',
-    checkIn: '08:05',
-    checkOut: '16:40',
-  },
-  {
-    id: 3,
-    date: '2026-12-18',
-    status: 'Belum Absen Pulang',
-    mode: 'WFO',
-    checkIn: '08:04',
-    checkOut: '-',
-  },
-  {
-    id: 4,
-    date: '2026-12-17',
-    status: 'Absen Pulang',
-    mode: 'WFO',
-    checkIn: '07:58',
-    checkOut: '17:05',
-  },
-  {
-    id: 5,
-    date: '2026-12-16',
-    status: 'Sakit',
-    mode: '-',
-    checkIn: '-',
-    checkOut: '-',
-  },
-  {
-    id: 6,
-    date: '2026-12-04',
-    status: 'Cuti',
-    mode: '-',
-    checkIn: '-',
-    checkOut: '-',
-  },
-]
-
 function getBadgeClass(status) {
-  if (status === 'Absen Pulang' || status === 'Absen Datang') {
+  if (status === 'Absen Pulang' || status === 'Absen Datang' || status === 'WFH') {
     return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
   }
-  if (status === 'Belum Absen Pulang') {
+  if (status === 'Belum Absen Pulang' || status === 'WFH (Menunggu Approval)') {
     return 'border-amber-500/30 bg-amber-500/10 text-amber-300'
   }
-  if (status === 'Sakit' || status === 'Izin' || status === 'Cuti') {
+  if (
+    status === 'Sakit' ||
+    status === 'Izin' ||
+    status === 'Cuti' ||
+    status === 'WFH (Sedang Bekerja)'
+  ) {
     return 'border-sky-500/30 bg-sky-500/10 text-sky-300'
   }
   return 'border-zinc-500/30 bg-zinc-500/10 text-zinc-300'
 }
 
-export default function GuruRiwayat() {
-  const { branch } = useOutletContext()
+export default function AttendanceRiwayat() {
+  const { branch, roleConfig } = useOutletContext()
   const zoneLabel = getZoneLabel(branch.timezone)
   const [selectedMonth, setSelectedMonth] = useState('2026-12')
   const [statusFilter, setStatusFilter] = useState('ALL')
 
-  const filtered = SAMPLE_HISTORY.filter((row) => {
+  const roleRows = INITIAL_ATTENDANCES.filter((row) => row.role === roleConfig.key)
+
+  const filtered = roleRows.filter((row) => {
     const matchMonth = row.date.startsWith(selectedMonth)
     const matchStatus = statusFilter === 'ALL' || row.status === statusFilter
     return matchMonth && matchStatus
@@ -81,7 +38,6 @@ export default function GuruRiwayat() {
 
   return (
     <div className="space-y-6">
-      {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 backdrop-blur-xl">
         <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
           <FiFilter className="text-[#c9a96e]" />
@@ -105,6 +61,13 @@ export default function GuruRiwayat() {
             <option value="Absen Datang">Absen Datang</option>
             <option value="Absen Pulang">Absen Pulang</option>
             <option value="Belum Absen Pulang">Belum Absen Pulang</option>
+            {roleConfig.allowWfh && (
+              <>
+                <option value="WFH (Sedang Bekerja)">WFH (Sedang Bekerja)</option>
+                <option value="WFH">WFH</option>
+                <option value="WFH (Menunggu Approval)">WFH (Menunggu Approval)</option>
+              </>
+            )}
             <option value="Sakit">Sakit</option>
             <option value="Izin">Izin</option>
             <option value="Cuti">Cuti</option>
@@ -120,8 +83,12 @@ export default function GuruRiwayat() {
               <tr className="border-b border-white/[0.08] bg-white/[0.02] text-xs uppercase tracking-wider text-zinc-400">
                 <th className="px-5 py-4 font-semibold">Tanggal</th>
                 <th className="px-5 py-4 font-semibold">Mode</th>
-                <th className="px-5 py-4 font-semibold">Absen Datang</th>
-                <th className="px-5 py-4 font-semibold">Absen Pulang</th>
+                <th className="px-5 py-4 font-semibold">
+                  {roleConfig.allowWfh ? 'Datang / Mulai Kerja' : 'Absen Datang'}
+                </th>
+                <th className="px-5 py-4 font-semibold">
+                  {roleConfig.allowWfh ? 'Pulang / Submit WFH' : 'Absen Pulang'}
+                </th>
                 <th className="px-5 py-4 font-semibold">Status</th>
               </tr>
             </thead>
@@ -131,12 +98,12 @@ export default function GuruRiwayat() {
                   <td className="px-5 py-4 font-mono text-xs text-zinc-200">
                     {row.date}
                   </td>
-                  <td className="px-5 py-4 text-xs text-zinc-300">{row.mode}</td>
+                  <td className="px-5 py-4 text-xs text-zinc-300">{row.workType}</td>
                   <td className="px-5 py-4 font-mono text-xs text-zinc-200">
-                    {row.checkIn === '-' ? '-' : `${row.checkIn} ${zoneLabel}`}
+                    {row.checkIn ? `${row.checkIn} ${zoneLabel}` : '-'}
                   </td>
-                  <td className="px-5 py-4 font-mono text-xs text-zinc-200">
-                    {row.checkOut === '-' ? '-' : `${row.checkOut} ${zoneLabel}`}
+                  <td className="px-5 py-4 font-mono text-xs text-zinc-400">
+                    {row.checkOut ? `${row.checkOut} ${zoneLabel}` : '-'}
                   </td>
                   <td className="px-5 py-4">
                     <span
@@ -154,7 +121,7 @@ export default function GuruRiwayat() {
         </div>
       </div>
 
-      {/* Mobile Card List */}
+      {/* Mobile Cards */}
       <div className="space-y-3 md:hidden">
         {filtered.map((row) => (
           <div
@@ -176,18 +143,18 @@ export default function GuruRiwayat() {
             <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/[0.03] p-2.5 text-[11px]">
               <div>
                 <p className="text-zinc-500">Mode</p>
-                <p className="font-medium text-zinc-200">{row.mode}</p>
+                <p className="font-medium text-zinc-200">{row.workType}</p>
               </div>
               <div>
-                <p className="text-zinc-500">Datang</p>
+                <p className="text-zinc-500">Masuk</p>
                 <p className="font-mono text-zinc-200">
-                  {row.checkIn === '-' ? '-' : `${row.checkIn} ${zoneLabel}`}
+                  {row.checkIn ? `${row.checkIn} ${zoneLabel}` : '-'}
                 </p>
               </div>
               <div>
-                <p className="text-zinc-500">Pulang</p>
-                <p className="font-mono text-zinc-200">
-                  {row.checkOut === '-' ? '-' : `${row.checkOut} ${zoneLabel}`}
+                <p className="text-zinc-500">Pulang/Submit</p>
+                <p className="font-mono text-zinc-400">
+                  {row.checkOut ? `${row.checkOut} ${zoneLabel}` : '-'}
                 </p>
               </div>
             </div>
@@ -197,3 +164,4 @@ export default function GuruRiwayat() {
     </div>
   )
 }
+
