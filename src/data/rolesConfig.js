@@ -30,6 +30,7 @@ export const ROLE_CONFIG = {
     defaultBranch: 'BDG',
     defaultWorkMode: 'WFO',
     sampleUser: {
+      id: 101,
       name: 'Nadia Putri, S.Pd',
       initial: 'N',
       email: 'guru@rra.co.id',
@@ -50,6 +51,7 @@ export const ROLE_CONFIG = {
     wfhPlaceholder:
       'Contoh: Menghandle rekap pendaftaran siswa baru, follow up WhatsApp calon peserta, dan update jadwal front desk...',
     sampleUser: {
+      id: 201,
       name: 'Clara Salsabila',
       initial: 'C',
       email: 'fo@rra.co.id',
@@ -70,6 +72,7 @@ export const ROLE_CONFIG = {
     wfhPlaceholder:
       'Contoh: Menyelesaikan API absensi, migrasi database cabang, dan perbaikan bug frontend...',
     sampleUser: {
+      id: 202,
       name: 'Azizan Artiandi',
       initial: 'A',
       email: 'it_dev@rra.co.id',
@@ -90,6 +93,7 @@ export const ROLE_CONFIG = {
     wfhPlaceholder:
       'Contoh: Editing video reels testimoni alumni, desain poster promo angkatan baru, dan penjadwalan konten...',
     sampleUser: {
+      id: 203,
       name: 'Dimas Prakoso',
       initial: 'D',
       email: 'media@rra.co.id',
@@ -108,7 +112,10 @@ export const ROLE_CONFIG = {
     scopeRoles: ['guru'],
     scopeLabel: 'Khusus Guru',
     supportsWfh: false, // Guru hanya WFO
+    receivesPayslip: true,
+    canManagePayroll: false,
     sampleUser: {
+      id: 301,
       name: 'Koordinator Pengajar',
       email: 'mstr-guru@rra.co.id',
     },
@@ -123,7 +130,10 @@ export const ROLE_CONFIG = {
     scopeRoles: ['fo', 'it_dev', 'media'],
     scopeLabel: 'FO · IT Dev · Media',
     supportsWfh: true,
+    receivesPayslip: true,
+    canManagePayroll: false,
     sampleUser: {
+      id: 302,
       name: 'Koordinator Operasional',
       email: 'mstr-aff-fo@rra.co.id',
     },
@@ -138,7 +148,10 @@ export const ROLE_CONFIG = {
     scopeRoles: ['guru', 'fo', 'it_dev', 'media'],
     scopeLabel: 'Semua Karyawan (Full Akses)',
     supportsWfh: true,
+    receivesPayslip: false,
+    canManagePayroll: true,
     sampleUser: {
+      id: 303,
       name: 'Finance Pusat',
       email: 'finance@rra.co.id',
     },
@@ -153,7 +166,10 @@ export const ROLE_CONFIG = {
     scopeRoles: ['guru', 'fo', 'it_dev', 'media'],
     scopeLabel: 'Semua Karyawan (Full Akses)',
     supportsWfh: true,
+    receivesPayslip: true,
+    canManagePayroll: false,
     sampleUser: {
+      id: 304,
       name: 'General Manager',
       email: 'gen-man@rra.co.id',
     },
@@ -168,7 +184,10 @@ export const ROLE_CONFIG = {
     scopeRoles: ['guru', 'fo', 'it_dev', 'media'],
     scopeLabel: 'Semua Karyawan (Full Akses)',
     supportsWfh: true,
+    receivesPayslip: false,
+    canManagePayroll: false,
     sampleUser: {
+      id: 305,
       name: 'Direktur Utama',
       email: 'direktur@rra.co.id',
     },

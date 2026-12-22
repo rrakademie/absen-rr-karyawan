@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { FiKey, FiPower, FiSearch, FiSliders, FiWifi } from 'react-icons/fi'
+import { FiAward, FiKey, FiPower, FiSearch, FiSliders, FiWifi } from 'react-icons/fi'
 import Swal from 'sweetalert2'
 import { BRANCH_OPTIONS, DAY_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
+import { formatRupiah } from '@/utils/currency'
 import { getZoneLabel } from '@/utils/timezone'
 
 export default function ManagementEmployees() {
-  const { roleConfig, employees, setEmployees } = useOutletContext()
+  const { roleConfig, employees, setEmployees, setBonuses } = useOutletContext()
   const [branchFilter, setBranchFilter] = useState('ALL')
   const [roleFilter, setRoleFilter] = useState('ALL')
   const [search, setSearch] = useState('')
@@ -107,6 +108,67 @@ export default function ManagementEmployees() {
       icon: 'success',
       title: 'Password Berhasil Direset',
       html: `Kata sandi sementara untuk <b>${emp.email}</b>:<br/><code style="color:#e3c998;">${newPass}</code>`,
+      background: '#141418',
+      color: '#f4f4f5',
+      confirmButtonColor: '#c9a96e',
+    })
+  }
+
+  const handleInputBonus = async (emp) => {
+    const { value: formValues, isConfirmed } = await Swal.fire({
+      title: 'Input Bonus Karyawan',
+      html: `
+        <div style="text-align:left;font-size:12px;color:#a1a1aa;margin-bottom:8px;">
+          Penerima: <b style="color:#fff;">${emp.fullName}</b> (${emp.role} · ${emp.branchName})
+        </div>
+        <input id="swal-emp-bonus-period" type="month" class="swal2-input" value="2026-12" style="width:100%;margin:6px 0;font-size:14px;" />
+        <input id="swal-emp-bonus-title" class="swal2-input" placeholder="Judul / Keterangan Bonus" style="width:100%;margin:6px 0;font-size:14px;" />
+        <input id="swal-emp-bonus-amount" type="number" min="0" step="10000" class="swal2-input" placeholder="Nominal Rp (misal 500000)" style="width:100%;margin:6px 0;font-size:14px;" />
+      `,
+      focusConfirm: false,
+      showCancelButton: true,
+      confirmButtonText: 'Kirim ke Finance',
+      cancelButtonText: 'Batal',
+      background: '#141418',
+      color: '#f4f4f5',
+      confirmButtonColor: '#c9a96e',
+      preConfirm: () => {
+        const period = document.getElementById('swal-emp-bonus-period').value
+        const title = document.getElementById('swal-emp-bonus-title').value.trim()
+        const amount = Number(document.getElementById('swal-emp-bonus-amount').value)
+        if (!period || !title || !amount || amount <= 0) {
+          Swal.showValidationMessage('Periode, judul, dan nominal (> 0) wajib diisi')
+          return false
+        }
+        return { period, title, amount }
+      },
+    })
+    if (!isConfirmed || !formValues) return
+
+    const isFinance = roleConfig.canManagePayroll
+    setBonuses((prev) => [
+      {
+        id: Date.now(),
+        recipientId: emp.id,
+        recipientName: emp.fullName,
+        recipientRole: emp.role,
+        branchCode: emp.branchCode,
+        branchName: emp.branchName,
+        period: formValues.period,
+        title: formValues.title,
+        amount: formValues.amount,
+        note: '',
+        source: isFinance ? 'finance' : 'master',
+        submittedByRole: roleConfig.key,
+        status: isFinance ? 'approved' : 'pending',
+      },
+      ...prev,
+    ])
+
+    Swal.fire({
+      icon: 'success',
+      title: isFinance ? 'Bonus Ditambahkan' : 'Bonus Terkirim ke Finance',
+      text: `Bonus ${formatRupiah(formValues.amount)} untuk ${emp.fullName} berhasil disimpan.`,
       background: '#141418',
       color: '#f4f4f5',
       confirmButtonColor: '#c9a96e',
@@ -253,6 +315,14 @@ export default function ManagementEmployees() {
               )}
 
               <div className="flex flex-wrap gap-2.5 border-t border-white/[0.07] pt-3.5">
+                <button
+                  type="button"
+                  onClick={() => handleInputBonus(emp)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#c9a96e]/35 bg-[#c9a96e]/10 px-3 py-2 text-xs font-medium text-[#e3c998] transition hover:bg-[#c9a96e]/20 cursor-pointer"
+                >
+                  <FiAward size={13} />
+                  Input Bonus
+                </button>
                 <button
                   type="button"
                   onClick={() => handleResetPassword(emp)}

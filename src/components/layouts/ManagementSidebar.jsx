@@ -3,6 +3,7 @@ import {
   FiBarChart2,
   FiCheckSquare,
   FiChevronLeft,
+  FiDollarSign,
   FiEye,
   FiHome,
   FiLogOut,
@@ -19,7 +20,16 @@ export default function ManagementSidebar({
 }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const { basePath, portalLabel, shortCode, scopeLabel, key, sampleUser } = roleConfig
+  const {
+    basePath,
+    portalLabel,
+    shortCode,
+    scopeLabel,
+    key,
+    sampleUser,
+    canManagePayroll,
+    receivesPayslip,
+  } = roleConfig
 
   const menuItems = [
     { name: 'Monitoring Absensi', icon: FiHome, path: basePath },
@@ -30,6 +40,23 @@ export default function ManagementSidebar({
     },
     { name: 'Kelola Karyawan', icon: FiUsers, path: `${basePath}/kelola-karyawan` },
     { name: 'Laporan & Export', icon: FiBarChart2, path: `${basePath}/laporan` },
+    ...(canManagePayroll
+      ? [
+          {
+            name: 'Kelola Slip Gaji & Bonus',
+            icon: FiDollarSign,
+            path: `${basePath}/slip-gaji`,
+          },
+        ]
+      : receivesPayslip
+        ? [
+            {
+              name: 'Slip Gaji & Bonus',
+              icon: FiDollarSign,
+              path: `${basePath}/slip-gaji`,
+            },
+          ]
+        : []),
   ]
 
   const sidebarWidth = isMobile

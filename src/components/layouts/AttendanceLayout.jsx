@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import AttendanceSidebar from '@/components/layouts/AttendanceSidebar'
 import TopNavbar from '@/components/layouts/TopNavbar'
-import { INITIAL_BRANCH_NETWORKS } from '@/data/demoData'
+import {
+  INITIAL_BONUSES,
+  INITIAL_BRANCH_NETWORKS,
+  INITIAL_PAYSLIPS,
+} from '@/data/demoData'
 import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
+import { useSyncedDemoState } from '@/utils/demoStorage'
 import { getZoneLabel } from '@/utils/timezone'
 
 export default function AttendanceLayout({ roleKey }) {
@@ -22,6 +27,8 @@ export default function AttendanceLayout({ roleKey }) {
   const [workMode, setWorkMode] = useState(roleConfig.defaultWorkMode || 'WFO')
   const [isHybridWfhToday, setIsHybridWfhToday] = useState(true)
   const [branchNetworks, setBranchNetworks] = useState(INITIAL_BRANCH_NETWORKS)
+  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v3', INITIAL_PAYSLIPS)
+  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v3', INITIAL_BONUSES)
 
   const branch =
     BRANCH_OPTIONS.find((b) => b.code === branchCode) || BRANCH_OPTIONS[0]
@@ -42,6 +49,7 @@ export default function AttendanceLayout({ roleKey }) {
     ...roleConfig.sampleUser,
     role: roleConfig.key,
     roleLabel: roleConfig.label,
+    branchCode: branch.code,
     branchName: branch.name,
     zoneLabel: getZoneLabel(branch.timezone),
     workMode: effectiveWorkMode,
@@ -51,6 +59,7 @@ export default function AttendanceLayout({ roleKey }) {
     const path = location.pathname
     if (path.endsWith('/pengajuan')) return `Pengajuan Cuti, Sakit & Izin · ${roleConfig.label}`
     if (path.endsWith('/riwayat')) return `Riwayat Kehadiran · ${roleConfig.label}`
+    if (path.endsWith('/slip-gaji')) return `Slip Gaji & Bonus · ${roleConfig.label}`
     if (path.endsWith('/wifi-cabang')) return 'Pengaturan WiFi Cabang (Eksklusif IT)'
     if (path.endsWith('/profil')) return `Profil & Kata Sandi · ${roleConfig.label}`
     return `Absensi ${roleConfig.label}`
@@ -170,6 +179,10 @@ export default function AttendanceLayout({ roleKey }) {
                 profile,
                 branchNetworks,
                 setBranchNetworks,
+                payslips,
+                setPayslips,
+                bonuses,
+                setBonuses,
               }}
             />
           </div>

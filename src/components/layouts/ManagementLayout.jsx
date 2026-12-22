@@ -4,11 +4,14 @@ import ManagementNavbar from '@/components/layouts/ManagementNavbar'
 import ManagementSidebar from '@/components/layouts/ManagementSidebar'
 import {
   INITIAL_ATTENDANCES,
+  INITIAL_BONUSES,
   INITIAL_EMPLOYEES,
   INITIAL_LEAVE_REQUESTS,
+  INITIAL_PAYSLIPS,
   INITIAL_WFH_REQUESTS,
 } from '@/data/demoData'
 import { ROLE_CONFIG } from '@/data/rolesConfig'
+import { useSyncedDemoState } from '@/utils/demoStorage'
 
 export default function ManagementLayout({ roleKey }) {
   const location = useLocation()
@@ -25,6 +28,8 @@ export default function ManagementLayout({ roleKey }) {
   const [attendances, setAttendances] = useState(INITIAL_ATTENDANCES)
   const [wfhRequests, setWfhRequests] = useState(INITIAL_WFH_REQUESTS)
   const [leaveRequests, setLeaveRequests] = useState(INITIAL_LEAVE_REQUESTS)
+  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v3', INITIAL_PAYSLIPS)
+  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v3', INITIAL_BONUSES)
 
   useEffect(() => {
     const handleResize = () => {
@@ -66,6 +71,11 @@ export default function ManagementLayout({ roleKey }) {
     }
     if (path.endsWith('/laporan')) {
       return `Rekap & Export Laporan · ${roleConfig.label}`
+    }
+    if (path.endsWith('/slip-gaji')) {
+      return roleConfig.canManagePayroll
+        ? 'Kelola Slip Gaji & Bonus · Finance'
+        : `Slip Gaji & Input Bonus · ${roleConfig.label}`
     }
     return `Monitoring Kehadiran · ${roleConfig.label}`
   }
@@ -113,6 +123,10 @@ export default function ManagementLayout({ roleKey }) {
                 setWfhRequests,
                 leaveRequests: scopedLeaves,
                 setLeaveRequests,
+                payslips,
+                setPayslips,
+                bonuses,
+                setBonuses,
               }}
             />
           </div>

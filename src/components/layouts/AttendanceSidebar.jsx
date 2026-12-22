@@ -3,6 +3,7 @@ import {
   FiCalendar,
   FiChevronLeft,
   FiClock,
+  FiDollarSign,
   FiFileText,
   FiHome,
   FiLock,
@@ -26,6 +27,7 @@ export default function AttendanceSidebar({
     { name: 'Absensi Hari Ini', icon: FiHome, path: basePath },
     { name: 'Pengajuan Cuti / Izin', icon: FiFileText, path: `${basePath}/pengajuan` },
     { name: 'Riwayat Kehadiran', icon: FiCalendar, path: `${basePath}/riwayat` },
+    { name: 'Slip Gaji & Bonus', icon: FiDollarSign, path: `${basePath}/slip-gaji` },
     ...(canManageWifi
       ? [
           {

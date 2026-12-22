@@ -160,6 +160,17 @@ Role **`guru` tidak memiliki opsi WFH maupun Hybrid** (guru wajib hadir WFO meng
 4. **Perhitungan Kuota:** Tanggal cuti dengan status `pending` dan `approved` dihitung sebagai kuota terpakai. Jika atasan melakukan `reject`, kuota otomatis kembali.
 5. **Dampak Approval:** Saat atasan menyetujui pengajuan Cuti (`approved`), sistem otomatis mengisi status absensi pada tanggal-tanggal terkait sebagai **`Cuti`**.
 
+### E. Slip Gaji & Bonus (`finance`, `mstr-*`, `gen-man`, & Karyawan — Terpisah)
+- **Pemisahan Slip Gaji & Bonus:** Modul **Slip Gaji** dan modul **Klaim Bonus** berjalan terpisah.
+- **Pengirim & Pengelola Slip Gaji (Eksklusif `finance`):**
+  - `finance` dapat menginput dan mengirim **Slip Gaji Resmi Rudi Rüssel Akademie** secara langsung meliputi `slip_date_label` (misal `25 JULI 2026`), `job_title`, `employment_status` (`PEGAWAI KONTRAK`/`PEGAWAI TETAP`), `branch_address`, `base_salary` (Gaji Pokok), `housing_transport_allowance` (Tunjangan Tempat Tinggal & Transport), `bpjs_allowance` (Tunjangan BPJS), `bonus_amount` (**opsional / boleh `NULL`**, default `NULL` karena bonus punya alur terpisah), `deduction_izin` (Potongan Izin), `finance_signer_name` (default `Irene Ardianti`), `note`, serta lampiran opsional kepada seluruh karyawan (`guru`, `fo`, `it_dev`, `media`) **termasuk `mstr-guru`, `mstr-aff-fo`, dan `gen-man`**.
+- **Penerimaan Slip Gaji:**
+  - Karyawan, `mstr-*`, dan `gen-man` memiliki tab **Slip Gaji Saya** untuk mempreview format slip resmi (`Take Home Pay` & `Terbilang`) dan mengunduh Slip Gaji dalam format PDF (`A4 Landscape`) yang sesuai template resmi RRA.
+- **Alur Klaim & Nominal Bonus (3 Tahap):**
+  1. **Karyawan (`guru`, `fo`, `it_dev`, `media`)** mengajukan klaim bonus dengan mengisi **daftar judul/keterangan bonus (> 1 item, bisa tambah/hapus) tanpa input nominal Rp** (`status = 'pending_head'`).
+  2. **Kepala Divisi (`mstr-guru`, `mstr-aff-fo`)** melihat klaim bawahan di divisinya, **mengisi nominal Rp untuk setiap item klaim**, lalu mengirimnya ke `finance` (`status = 'pending_finance'`). Kepala Divisi (`mstr-*`) dan `gen-man` juga dapat mengajukan usulan bonus pribadi ke `finance`.
+  3. **`finance`** memeriksa klaim yang masuk, dapat **mengedit nominal per item** maupun menambah bonus langsung, lalu menekan **Setujui & Kirim Balik ke Penerima** (`status = 'approved'`) agar karyawan bawahan menerima hasil & nominal finalnya.
+
 ---
 
 ## 4. Desain Database MySQL (`` `rra-karyawan-absen` ``)
@@ -335,6 +346,62 @@ CREATE TABLE leave_attachments (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_leave_file FOREIGN KEY (leave_request_id) REFERENCES leave_requests(id) ON DELETE CASCADE
 );
+
+-- 13. Header Pengajuan Bonus (Terpisah dari Slip Gaji: Karyawan -> Kepala Divisi -> Finance -> Karyawan)
+CREATE TABLE employee_bonuses (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recipient_id INT NOT NULL,
+  period_month CHAR(7) NOT NULL COMMENT 'Format YYYY-MM',
+  note TEXT NULL,
+  head_note TEXT NULL,
+  finance_note TEXT NULL,
+  submitted_by INT NOT NULL,
+  submitted_by_role VARCHAR(40) NOT NULL,
+  status ENUM('pending_head', 'pending_finance', 'approved', 'rejected') NOT NULL DEFAULT 'pending_head',
+  priced_by_head INT NULL,
+  updated_by_finance INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_bonus_recipient FOREIGN KEY (recipient_id) REFERENCES employees(id),
+  CONSTRAINT fk_bonus_submitter FOREIGN KEY (submitted_by) REFERENCES employees(id)
+);
+
+-- 13b. Item Keterangan & Nominal Bonus (Karyawan isi title, Kadiv/Finance isi amount)
+CREATE TABLE employee_bonus_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  bonus_id INT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  amount DECIMAL(14, 2) NULL DEFAULT NULL COMMENT 'NULL saat diajukan karyawan; diisi Kadiv lalu bisa diedit Finance',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_bonus_item_parent FOREIGN KEY (bonus_id) REFERENCES employee_bonuses(id) ON DELETE CASCADE
+);
+
+-- 14. Slip Gaji Bulanan (Format Resmi RRA, Dikirim Finance ke Karyawan, mstr-*, & gen-man)
+CREATE TABLE payslips (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recipient_id INT NOT NULL,
+  period_month CHAR(7) NOT NULL COMMENT 'Format YYYY-MM',
+  slip_date_label VARCHAR(50) NOT NULL COMMENT 'Contoh: 25 JULI 2026',
+  job_title VARCHAR(100) NOT NULL COMMENT 'Jabatan yang tercetak di slip',
+  employment_status VARCHAR(60) NOT NULL DEFAULT 'PEGAWAI KONTRAK',
+  branch_address VARCHAR(255) NOT NULL DEFAULT 'Jl. Tubagus Ismail No. 40, Gd. Non Stop Lt. 3',
+  base_salary DECIMAL(14, 2) NOT NULL DEFAULT 0 COMMENT 'Gaji Pokok',
+  housing_transport_allowance DECIMAL(14, 2) NOT NULL DEFAULT 0 COMMENT 'Tunjangan Tempat Tinggal & Transport',
+  bpjs_allowance DECIMAL(14, 2) NOT NULL DEFAULT 0 COMMENT 'Tunjangan BPJS',
+  bonus_amount DECIMAL(14, 2) NULL DEFAULT NULL COMMENT 'Nullable: boleh NULL jika tidak ada bonus',
+  deduction_izin DECIMAL(14, 2) NOT NULL DEFAULT 0 COMMENT 'Potongan Izin',
+  finance_signer_name VARCHAR(100) NOT NULL DEFAULT 'Irene Ardianti',
+  note TEXT NULL,
+  attachment_path VARCHAR(255) NULL,
+  status ENUM('draft', 'sent') NOT NULL DEFAULT 'sent',
+  created_by INT NOT NULL,
+  sent_at DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_payslip_emp_period (recipient_id, period_month),
+  CONSTRAINT fk_payslip_recipient FOREIGN KEY (recipient_id) REFERENCES employees(id),
+  CONSTRAINT fk_payslip_creator FOREIGN KEY (created_by) REFERENCES employees(id)
+);
 ```
 
 > **Penentuan Status Tampilan (Computed Status):**
@@ -408,6 +475,18 @@ CREATE TABLE leave_attachments (
 - `POST /api/management/employees/:id/reset-password` — Reset password karyawan
 - `GET /api/management/reports` — Data rekap laporan (filter tanggal, bulan, cabang, role)
 - `GET /api/management/reports/export/excel` — Download rekap `.xlsx`
+
+### Slip Gaji & Bonus (Payroll — Terpisah)
+- `GET /api/payroll/my-payslips` — Daftar slip gaji yang diterima user aktif (`guru`, `fo`, `it_dev`, `media`, `mstr-guru`, `mstr-aff-fo`, `gen-man`)
+- `GET /api/payroll/bonuses` — Daftar klaim bonus pribadi (atau bawahan divisi jika `mstr-*`)
+- `POST /api/payroll/bonuses` — Karyawan ajukan klaim multi-item tanpa nominal (`pending_head`); `mstr-*`/`gen-man` ajukan usulan pribadi ke Finance (`pending_finance`)
+- `PATCH /api/payroll/bonuses/:id/head-submit` — *(Khusus `mstr-*`)* Kepala divisi input nominal tiap item klaim bawahan & kirim ke Finance (`pending_finance`)
+- `GET /api/finance/payslips` — *(Khusus `finance`)* Daftar seluruh slip gaji & penerima
+- `POST /api/finance/payslips` — *(Khusus `finance`, multipart form)* Input & kirim slip gaji terpisah dari bonus (`bonus_amount` boleh `NULL`) ke karyawan / `mstr-*` / `gen-man`
+- `GET /api/finance/bonuses` — *(Khusus `finance`)* Daftar seluruh klaim bonus divisi & pimpinan
+- `POST /api/finance/bonuses` — *(Khusus `finance`)* Tambah bonus langsung (`approved`) ke penerima
+- `PUT /api/finance/bonuses/:id` — *(Khusus `finance`)* Edit nominal per item klaim bonus & catatan Finance
+- `PATCH /api/finance/bonuses/:id/approve` — *(Khusus `finance`)* Setujui & kirim balik hasil bonus beserta nominal final ke karyawan (`approved`)
 
 *(Export PDF dapat di-generate di frontend menggunakan `jspdf` + `jspdf-autotable` dari data `GET /api/management/reports`)*
 
