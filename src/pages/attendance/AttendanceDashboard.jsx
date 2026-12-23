@@ -15,6 +15,7 @@ import {
 } from 'react-icons/fi'
 import Swal from 'sweetalert2'
 import FileUploadBox from '@/components/ui/FileUploadBox'
+import HybridDaySelector from '@/components/ui/HybridDaySelector'
 import RichTextEditor from '@/components/ui/RichTextEditor'
 import { isRichTextEmpty, sanitizeHtml } from '@/utils/sanitizeHtml'
 import { formatShortTimeByZone, getLocalIsoDate, getZoneLabel } from '@/utils/timezone'
@@ -40,6 +41,9 @@ export default function AttendanceDashboard() {
     branch,
     isOfficeWifi,
     workMode,
+    setWorkMode,
+    hybridDays,
+    setHybridDays,
     isHybridWfhToday,
     profile,
   } = useOutletContext()
@@ -60,33 +64,17 @@ export default function AttendanceDashboard() {
     approvalStatus: 'none',
   })
 
-  const [showWfhReqForm, setShowWfhReqForm] = useState(false)
-  const [wfhPerm, setWfhPerm] = useState({
-    submitted: false,
-    type: 'WFH',
-    date: todayIso,
-    reasonHtml: '',
-    files: [],
-    status: 'none',
-  })
-
-  // Guru selalu wajib WFO WiFi kantor; Marketing selalu WFA (Work From Anywhere)
+  // Guru wajib WFO WiFi kantor; Marketing full WFA; role lain bisa WFH/Hybrid langsung tanpa persetujuan master
   const isWfaMode = roleConfig.isFullWfa || workMode === 'WFA'
   const isWfhToday =
     isWfaMode ||
     (roleConfig.allowWfh &&
-      (workMode === 'WFH' ||
-        (workMode === 'HYBRID' && isHybridWfhToday) ||
-        wfhPerm.status === 'approved'))
+      (workMode === 'WFH' || (workMode === 'HYBRID' && isHybridWfhToday)))
   const remoteModeTag = isWfaMode ? 'WFA' : 'WFH'
 
   const computeStatus = () => {
     if (isWfhToday) {
-      if (wfhReport.approvalStatus === 'pending')
-        return `${remoteModeTag} (Menunggu Approval)`
       if (wfhReport.approvalStatus === 'approved') return remoteModeTag
-      if (wfhReport.approvalStatus === 'rejected')
-        return `${remoteModeTag} (Ditolak)`
       if (wfhReport.startedAt) return `${remoteModeTag} (Sedang Bekerja)`
       return 'Belum Absen'
     }
@@ -187,42 +175,12 @@ export default function AttendanceDashboard() {
     setWfhReport((prev) => ({
       ...prev,
       submittedAt: now,
-      approvalStatus: 'pending',
+      approvalStatus: 'approved',
     }))
     Swal.fire({
       icon: 'success',
-      title: 'Laporan WFH Terkirim',
-      text: `Mulai ${formatShortTimeByZone(wfhReport.startedAt, branch.timezone)} · Selesai ${formatShortTimeByZone(now, branch.timezone)}. Menunggu approval ${roleConfig.supervisorLabel}.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
-  }
-
-  const handleSubmitWfhPermission = (e) => {
-    e.preventDefault()
-    if (isRichTextEmpty(wfhPerm.reasonHtml)) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Alasan Wajib Diisi',
-        text: 'Tuliskan alasan pengajuan WFH / Hybrid untuk dikirim ke atasan.',
-        background: '#141418',
-        color: '#f4f4f5',
-        confirmButtonColor: '#c9a96e',
-      })
-      return
-    }
-
-    setWfhPerm((prev) => ({
-      ...prev,
-      submitted: true,
-      status: 'pending',
-    }))
-    setShowWfhReqForm(false)
-    Swal.fire({
-      icon: 'success',
-      title: 'Permohonan WFH / Hybrid Terkirim',
-      text: `Menunggu persetujuan ${roleConfig.supervisorLabel} / atasan.`,
+      title: `Absensi ${remoteModeTag} Tercatat`,
+      text: `Mulai ${formatShortTimeByZone(wfhReport.startedAt, branch.timezone)} · Submit ${formatShortTimeByZone(now, branch.timezone)}. Status hari ini langsung tercatat sebagai ${remoteModeTag} tanpa persetujuan master.`,
       background: '#141418',
       color: '#f4f4f5',
       confirmButtonColor: '#c9a96e',
@@ -536,16 +494,8 @@ export default function AttendanceDashboard() {
                       Submit{' '}
                       {formatShortTimeByZone(wfhReport.submittedAt, branch.timezone)}
                     </span>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${
-                        wfhReport.approvalStatus === 'approved'
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                          : wfhReport.approvalStatus === 'rejected'
-                            ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                            : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                      }`}
-                    >
-                      {wfhReport.approvalStatus}
+                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-emerald-300">
+                      Tercatat ({remoteModeTag})
                     </span>
                   </div>
 
@@ -555,21 +505,6 @@ export default function AttendanceDashboard() {
                       __html: sanitizeHtml(wfhReport.reportHtml),
                     }}
                   />
-
-                  {wfhReport.approvalStatus === 'pending' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setWfhReport((prev) => ({
-                          ...prev,
-                          approvalStatus: 'approved',
-                        }))
-                      }
-                      className="rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                    >
-                      [Simulasi Preview] Tandai Approved oleh {roleConfig.supervisorLabel}
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -579,128 +514,45 @@ export default function AttendanceDashboard() {
         {/* Kolom Kanan */}
         <aside className="lg:col-span-5 space-y-5">
           {roleConfig.allowWfh && !roleConfig.isFullWfa && (
-            <div className="rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-5 sm:p-6 backdrop-blur-xl">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#c9a96e]">
-                    Layer 1 · Permohonan Jadwal
-                  </p>
-                  <h3 className="mt-1 font-serif text-2xl font-semibold text-white">
-                    Ajukan WFH / Hybrid
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowWfhReqForm((v) => !v)}
-                  className="shrink-0 rounded-xl border border-[#c9a96e]/40 bg-[#c9a96e]/10 px-3.5 py-2 text-xs font-semibold text-[#e3c998] transition hover:bg-[#c9a96e]/20 cursor-pointer"
-                >
-                  {showWfhReqForm ? 'Tutup Form' : '+ Ajukan WFH / Hybrid'}
-                </button>
+            <div className="rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-5 sm:p-6 backdrop-blur-xl space-y-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#c9a96e]">
+                  Pengaturan Mandiri · Tanpa Approval Master
+                </p>
+                <h3 className="mt-1 font-serif text-2xl font-semibold text-white">
+                  Mode WFH &amp; Jadwal Hybrid
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                  Role Anda dapat langsung melakukan absensi WFH maupun mengatur
+                  sendiri jadwal hari Hybrid (maksimal 3 hari/minggu) tanpa perlu
+                  persetujuan master. Pengaturan dari atasan di portal Master tetap
+                  tersedia bila disetel oleh kepala divisi.
+                </p>
               </div>
 
-              <p className="mt-2.5 text-xs leading-relaxed text-zinc-400">
-                Jika jadwal reguler Anda WFO atau ingin mengajukan hari WFH/Hybrid
-                tambahan, ajukan permohonan ke{' '}
-                <span className="text-[#e3c998]">{roleConfig.supervisorLabel}</span>{' '}
-                untuk disetujui.
-              </p>
-
-              {showWfhReqForm && (
-                <form
-                  onSubmit={handleSubmitWfhPermission}
-                  className="mt-5 space-y-4 border-t border-white/[0.08] pt-5"
-                >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                        Tipe Pengajuan
-                      </label>
-                      <select
-                        value={wfhPerm.type}
-                        onChange={(e) =>
-                          setWfhPerm((prev) => ({ ...prev, type: e.target.value }))
-                        }
-                        className="w-full rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-sm text-white outline-none focus:border-[#c9a96e]/70"
-                      >
-                        <option value="WFH">WFH</option>
-                        <option value="HYBRID">Hybrid</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                        Tanggal
-                      </label>
-                      <input
-                        type="date"
-                        value={wfhPerm.date}
-                        onChange={(e) =>
-                          setWfhPerm((prev) => ({ ...prev, date: e.target.value }))
-                        }
-                        className="w-full rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-sm text-white outline-none focus:border-[#c9a96e]/70"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                      Alasan / Rencana Kerja{' '}
-                      <span className="text-rose-400">* Wajib</span>
-                    </label>
-                    <RichTextEditor
-                      value={wfhPerm.reasonHtml}
-                      onChange={(val) =>
-                        setWfhPerm((prev) => ({ ...prev, reasonHtml: val }))
-                      }
-                      placeholder="Jelaskan kebutuhan WFH / Hybrid..."
-                    />
-                  </div>
-
-                  <FileUploadBox
-                    label="Lampiran Pendukung"
-                    required={false}
-                    maxMb={3}
-                    files={wfhPerm.files}
-                    onChange={(files) => setWfhPerm((prev) => ({ ...prev, files }))}
-                  />
-
+              <div className="grid grid-cols-3 gap-2">
+                {['WFO', 'HYBRID', 'WFH'].map((mode) => (
                   <button
-                    type="submit"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-4 py-3 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer"
+                    key={mode}
+                    type="button"
+                    onClick={() => setWorkMode(mode)}
+                    className={`rounded-xl border py-2.5 text-xs font-semibold transition cursor-pointer ${
+                      workMode === mode
+                        ? 'border-[#c9a96e] bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] text-[#0a0a0c]'
+                        : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-[#c9a96e]/50'
+                    }`}
                   >
-                    <FiSend size={15} />
-                    <span>Kirim Permohonan</span>
+                    {mode}
                   </button>
-                </form>
-              )}
+                ))}
+              </div>
 
-              {wfhPerm.submitted && (
-                <div className="mt-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-zinc-200">
-                      {wfhPerm.type} · {wfhPerm.date}
-                    </span>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-                        wfhPerm.status === 'approved'
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                      }`}
-                    >
-                      {wfhPerm.status}
-                    </span>
-                  </div>
-                  {wfhPerm.status === 'pending' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setWfhPerm((prev) => ({ ...prev, status: 'approved' }))
-                      }
-                      className="w-full rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                    >
-                      [Simulasi Preview] Approve Permohonan (Aktifkan Form WFH)
-                    </button>
-                  )}
-                </div>
+              {workMode === 'HYBRID' && (
+                <HybridDaySelector
+                  selectedDays={hybridDays}
+                  onChangeDays={setHybridDays}
+                  title="Atur Hari WFH Saya (Maks 3 Hari)"
+                />
               )}
             </div>
           )}

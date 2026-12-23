@@ -25,6 +25,7 @@ export default function AttendanceLayout({ roleKey }) {
   const [branchCode, setBranchCode] = useState(roleConfig.defaultBranch || 'BDG')
   const [isOfficeWifi, setIsOfficeWifi] = useState(true)
   const [workMode, setWorkMode] = useState(roleConfig.defaultWorkMode || 'WFO')
+  const [hybridDays, setHybridDays] = useState([2, 4])
   const [isHybridWfhToday, setIsHybridWfhToday] = useState(true)
   const [branchNetworks, setBranchNetworks] = useState(INITIAL_BRANCH_NETWORKS)
   const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v4', INITIAL_PAYSLIPS)
@@ -184,7 +185,11 @@ export default function AttendanceLayout({ roleKey }) {
                 branch,
                 isOfficeWifi,
                 workMode: effectiveWorkMode,
+                setWorkMode,
+                hybridDays,
+                setHybridDays,
                 isHybridWfhToday,
+                setIsHybridWfhToday,
                 profile,
                 branchNetworks,
                 setBranchNetworks,

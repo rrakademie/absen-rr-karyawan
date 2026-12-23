@@ -82,8 +82,8 @@ export default function ManagementDashboard() {
       (roleFilter === 'ALL' || e.role === roleFilter)
   ).length
   const countWfo = filteredRows.filter((r) => r.workType === 'WFO').length
-  const countWfhPending = filteredRows.filter(
-    (r) => r.wfhApprovalStatus === 'pending'
+  const countWfhTotal = filteredRows.filter(
+    (r) => r.workType === 'WFH' || r.workType === 'WFA'
   ).length
   const countIncomplete = filteredRows.filter(
     (r) => r.status === 'Belum Absen Pulang'
@@ -125,32 +125,6 @@ export default function ManagementDashboard() {
     })
   }
 
-  const handleReviewWfh = (row, decision) => {
-    setAttendances((prev) =>
-      prev.map((item) =>
-        item.id === row.id
-          ? {
-              ...item,
-              wfhApprovalStatus: decision,
-              status: decision === 'approved' ? 'WFH' : 'WFH (Ditolak)',
-            }
-          : item
-      )
-    )
-    setSelectedDetail(null)
-    Swal.fire({
-      icon: decision === 'approved' ? 'success' : 'info',
-      title:
-        decision === 'approved'
-          ? 'Laporan WFH Disetujui'
-          : 'Laporan WFH Ditolak',
-      text: `Status absen WFH ${row.fullName} telah diperbarui.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
-  }
-
   return (
     <div className="space-y-6">
       {/* KPI Ringkas */}
@@ -180,13 +154,15 @@ export default function ManagementDashboard() {
         {roleConfig.supportsWfh ? (
           <div className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 sm:p-5 backdrop-blur-xl">
             <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Review WFH</span>
-              <FiClock className="text-amber-400" size={15} />
+              <span>Hadir WFH / WFA</span>
+              <FiClock className="text-sky-400" size={15} />
             </div>
-            <p className="mt-2 font-serif text-3xl font-semibold text-amber-300">
-              {countWfhPending}
+            <p className="mt-2 font-serif text-3xl font-semibold text-sky-300">
+              {countWfhTotal}
             </p>
-            <p className="mt-1 text-[11px] text-zinc-500">Laporan masuk pending</p>
+            <p className="mt-1 text-[11px] text-zinc-500">
+              Tanpa approval master
+            </p>
           </div>
         ) : (
           <div className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 sm:p-5 backdrop-blur-xl">
@@ -295,9 +271,7 @@ export default function ManagementDashboard() {
             <option value="Belum Absen Pulang">Belum Absen Pulang</option>
             {roleConfig.supportsWfh && (
               <>
-                <option value="WFH (Menunggu Approval)">WFH (Menunggu Approval)</option>
                 <option value="WFH">WFH</option>
-                <option value="WFA (Menunggu Approval)">WFA (Menunggu Approval)</option>
                 <option value="WFA">WFA</option>
               </>
             )}
@@ -394,9 +368,7 @@ export default function ManagementDashboard() {
                           className="inline-flex items-center gap-1 rounded-lg border border-[#c9a96e]/35 bg-[#c9a96e]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#e3c998] hover:bg-[#c9a96e]/20 cursor-pointer"
                         >
                           <FiEye size={12} />
-                          {row.wfhApprovalStatus === 'pending'
-                            ? `Review ${row.workType}`
-                            : 'Lihat Detail'}
+                          Lihat Detail
                         </button>
                       )}
                     </div>
@@ -481,9 +453,7 @@ export default function ManagementDashboard() {
                   onClick={() => setSelectedDetail(row)}
                   className="flex-1 rounded-xl border border-[#c9a96e]/35 bg-[#c9a96e]/10 px-3 py-2 text-xs font-medium text-[#e3c998] cursor-pointer"
                 >
-                  {row.wfhApprovalStatus === 'pending'
-                    ? `Review Laporan ${row.workType}`
-                    : 'Lihat Detail'}
+                  Lihat Detail
                 </button>
               )}
             </div>
@@ -558,25 +528,6 @@ export default function ManagementDashboard() {
                     </span>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {selectedDetail.wfhApprovalStatus === 'pending' && (
-              <div className="flex flex-col-reverse sm:flex-row gap-2.5 border-t border-white/[0.08] pt-4">
-                <button
-                  type="button"
-                  onClick={() => handleReviewWfh(selectedDetail, 'rejected')}
-                  className="flex-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                >
-                  Reject Laporan WFH
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleReviewWfh(selectedDetail, 'approved')}
-                  className="flex-1 rounded-xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-4 py-2.5 text-xs font-semibold text-[#0a0a0c] hover:brightness-105 cursor-pointer"
-                >
-                  Approve WFH
-                </button>
               </div>
             )}
           </div>

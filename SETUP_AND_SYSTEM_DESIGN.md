@@ -131,20 +131,18 @@ Tidak ada setting jam kerja (tidak di-hardcode), tidak ada status *terlambat*, *
   - Klik **Absen Pulang** → status menjadi **`Absen Pulang`**.
 - **Lupa Checkout:** Jika `check_out_at` masih `NULL` hingga berganti hari (sesuai timezone cabang), status record hari tersebut otomatis tampil sebagai **`Belum Absen Pulang`**. Hari berikutnya karyawan tetap bisa klik **Absen Datang** seperti biasa. Di dashboard atasan tersedia tombol opsional untuk melengkapi jam pulang secara manual jika diperlukan.
 
-#### 2. Dua Layer Approval untuk `WFH` dan `Hybrid` (Khusus `it_dev`, `fo`, `media`)
-Role **`guru` tidak memiliki opsi WFH maupun Hybrid** (guru wajib hadir WFO menggunakan WiFi kantor). Untuk **`it_dev`, `fo`, dan `media`**, sistem menerapkan **2 tahap persetujuan** oleh atasan (`mstr-aff-fo`, `finance`, `gen-man`, `direktur`):
-- **Layer 1 — Persetujuan Pengajuan/Jadwal (`wfh_requests`):**
-  - Karyawan (`it_dev`, `fo`, `media`) dapat mengajukan permohonan **WFH** (pada tanggal tertentu) atau jadwal **Hybrid** (maks 3 hari/minggu) ke atasan untuk di-**Approve / Reject**.
-  - Atasan juga tetap dapat mengatur mode `WFO` / `WFH` / `HYBRID` (maks 3 hari) secara langsung di menu manajemen karyawan.
-  - Pada hari WFH/Hybrid yang sudah berstatus **`approved`** (atau mode `WFH` aktif), karyawan mengakses form WFH (meskipun kebetulan berada di kantor).
-- **Layer 2 — Verifikasi Laporan Harian WFH (`wfh_approval_status`):**
-  - Setelah karyawan mengirim laporan WFH, status absensinya masuk sebagai **`WFH (Menunggu Approval)`** (`pending`) sampai atasan mengecek laporan/bukti dan melakukan **Approve** (sah tercatat **`WFH`**) atau **Reject** (ditolak beserta catatan alasan).
+#### 2. Aturan `WFH`, `Hybrid`, & `WFA` (Selain Role `guru` — Langsung Tanpa Persetujuan Master)
+- Role **`guru` tidak memiliki opsi WFH maupun Hybrid** (guru wajib hadir WFO menggunakan WiFi kantor).
+- Role **`marketing`** beroperasi dalam mode **`WFA` (*Work From Anywhere*)** karena langsung terjun ke lapangan tanpa harus ke kantor.
+- Role karyawan lainnya (**`fo`, `it_dev`, `media`, `international`, `sarana`**) **dapat langsung melakukan absen WFH tanpa persetujuan master**, serta **dapat langsung mengatur sendiri mode kerja (`WFO` / `WFH` / `HYBRID`) dan hari WFH `Hybrid` (maks 3 hari/minggu) dari dashboard karyawan**:
+  - **Settingan di Master Tetap Ada:** Kepala divisi (`mstr-*`) dan atasan (`gen-man`, `direktur`) tetap memiliki pengaturan `WFO` / `WFH` / `HYBRID` (+ maks 3 hari) di menu **Kelola Karyawan** untuk keperluan penjadwalan tim bila diperlukan.
+  - **Bebas Jaringan & Tanpa Approval Master:** Saat berada di hari WFH/Hybrid (atau mode `WFA`), karyawan langsung menekan **Mulai Kerja** lalu mengirim laporan aktivitas + lampiran opsional (`PDF/PNG/JPG` maks 3 MB/file) sehingga langsung tercatat sebagai **`WFH`** / **`WFA`** untuk dipantau atasan (tanpa menunggu Approve/Reject).
 
-#### 3. Alur Eksekusi WFH (`it_dev`, `fo`, `media`)
+#### 3. Alur Eksekusi WFH / WFA (`fo`, `it_dev`, `media`, `marketing`, `international`, `sarana`)
 - Bebas jaringan (tidak perlu WiFi kantor).
 - Alur 2 langkah (tanpa tombol Absen Pulang):
-  1. **Absen Masuk WFH:** Karyawan menekan tombol **Mulai Kerja** → mencatat `check_in_at` (status **`WFH (Sedang Bekerja)`**).
-  2. **Submit Laporan Kerja (Pengganti Absen Pulang):** Setelah selesai bekerja, karyawan mengisi form **WFH** (`react-quill-new` textarea **wajib**, upload file **opsional** `PDF/PNG/JPG` maks **3 MB/file**, multi-file) → klik **Submit / Kirim** → mencatat `check_out_at` dan status menjadi **`WFH (Menunggu Approval)`** sampai diverifikasi atasan.
+  1. **Absen Masuk WFH/WFA:** Karyawan menekan tombol **Mulai Kerja** → mencatat `check_in_at` (status **`WFH (Sedang Bekerja)`** / **`WFA (Sedang Bekerja)`**).
+  2. **Submit Laporan Kerja (Pengganti Absen Pulang):** Setelah selesai bekerja, karyawan mengisi form **WFH/WFA** (`react-quill-new` textarea **wajib**, upload file **opsional** `PDF/PNG/JPG` maks **3 MB/file**, multi-file) → klik **Submit / Kirim** → mencatat `check_out_at` dan status langsung tercatat **`WFH`** / **`WFA`** agar dapat dipantau oleh atasan.
 
 ### D. Pengajuan Sakit, Izin, & Cuti (Bebas Jaringan)
 - **Sakit & Izin TIDAK memerlukan Approve / Reject:** begitu disubmit oleh karyawan, status langsung tercatat (`recorded`) dan otomatis tampil di rekap absensi pada tanggal tersebut agar atasan tinggal memantau dan melihat buktinya.
@@ -438,18 +436,15 @@ CREATE TABLE payslips (
 - `GET /api/auth/me` — Data user aktif + mode kerja efektif hari ini
 - `PUT /api/auth/change-password` — Ganti password sendiri
 
-### Jaringan & Absensi Karyawan (`guru`, `it_dev`, `fo`, `media`)
-- `GET /api/network/status` — Mengecek apakah IP saat ini cocok dengan WiFi kantor + mengembalikan `effective_mode_today` (`WFO` atau `WFH`, mempertimbangkan `work_mode`, `employee_wfh_days`, & `wfh_requests` yang `approved`)
+### Jaringan & Absensi Karyawan (`guru`, `fo`, `it_dev`, `media`, `marketing`, `international`, `sarana`)
+- `GET /api/network/status` — Mengecek apakah IP saat ini cocok dengan WiFi kantor + mengembalikan `effective_mode_today` (`WFO`, `WFH`, atau `WFA`)
+- `PUT /api/attendance/my-work-mode` — *(Khusus role selain `guru` & `marketing`)* Karyawan mengatur langsung mode `WFO` / `WFH` / `HYBRID` dan `wfh_days` (maks 3 hari) tanpa persetujuan master
 - `GET /api/attendance/today` — Status absensi hari ini (sesuai timezone cabang)
 - `GET /api/attendance/history` — Riwayat absensi pribadi (filter bulan & tahun)
 - `POST /api/attendance/check-in` — *(Middleware: `requireOfficeWifi`)* Catat Absen Datang WFO
 - `POST /api/attendance/check-out` — *(Middleware: `requireOfficeWifi`)* Catat Absen Pulang WFO
-- `POST /api/attendance/wfh/start` — *(khusus `it_dev`, `fo`, `media`)* Catat absen masuk WFH (**Mulai Kerja**, bebas jaringan)
-- `POST /api/attendance/wfh/submit` — *(Multipart form, khusus `it_dev`, `fo`, `media`)* Submit laporan akhir WFH (textarea wajib + multi-file opsional maks 3MB) → mencatat `check_out_at` & `wfh_approval_status = 'pending'`
-
-### Pengajuan WFH / Hybrid (Layer 1 — Bebas Jaringan, khusus `it_dev`, `fo`, `media`)
-- `GET /api/wfh-requests/my` — Daftar pengajuan WFH/Hybrid pribadi beserta statusnya
-- `POST /api/wfh-requests` — *(Multipart form)* Ajukan WFH / Hybrid (`reason` + file opsional `PDF/PNG/JPG` maks **3 MB/file**)
+- `POST /api/attendance/wfh/start` — *(khusus selain `guru`)* Catat absen masuk WFH/WFA (**Mulai Kerja**, bebas jaringan)
+- `POST /api/attendance/wfh/submit` — *(Multipart form, khusus selain `guru`)* Submit laporan akhir WFH/WFA (textarea wajib + multi-file opsional maks 3MB) → langsung tercatat sebagai **`WFH`** / **`WFA`** tanpa approval master
 
 ### Sakit, Izin, & Cuti (Bebas Jaringan)
 - `GET /api/leaves/quota` — Info sisa cuti tahunan (`X/10`) & sisa cuti efektif bulan berjalan (`Y/5`, mengikuti `min(sisa_bulanan_raw, sisa_tahunan)`)

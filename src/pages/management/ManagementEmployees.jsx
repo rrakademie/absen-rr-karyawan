@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { FiAward, FiKey, FiPower, FiSearch, FiSliders, FiWifi } from 'react-icons/fi'
+import { FiAward, FiKey, FiPower, FiSearch, FiWifi } from 'react-icons/fi'
 import Swal from 'sweetalert2'
+import HybridDaySelector from '@/components/ui/HybridDaySelector'
 import PaginationControls from '@/components/ui/PaginationControls'
-import { BRANCH_OPTIONS, DAY_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
+import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
 import { usePagination } from '@/hooks/usePagination'
 import { formatRupiah } from '@/utils/currency'
 import { getZoneLabel } from '@/utils/timezone'
@@ -57,27 +58,10 @@ export default function ManagementEmployees() {
     )
   }
 
-  const handleToggleHybridDay = (emp, dayValue) => {
-    const exists = emp.wfhDays.includes(dayValue)
-    if (!exists && emp.wfhDays.length >= 3) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Maksimal 3 Hari Hybrid',
-        text: 'Jadwal WFH untuk mode Hybrid maksimal 3 hari dalam seminggu.',
-        background: '#141418',
-        color: '#f4f4f5',
-        confirmButtonColor: '#c9a96e',
-      })
-      return
-    }
-
-    const updatedDays = exists
-      ? emp.wfhDays.filter((d) => d !== dayValue)
-      : [...emp.wfhDays, dayValue].sort((a, b) => a - b)
-
+  const handleSetHybridDays = (empId, updatedDays) => {
     setEmployees((prev) =>
       prev.map((item) =>
-        item.id === emp.id ? { ...item, wfhDays: updatedDays } : item
+        item.id === empId ? { ...item, wfhDays: updatedDays } : item
       )
     )
   }
@@ -326,36 +310,10 @@ export default function ManagementEmployees() {
               </div>
 
               {allowWfhForEmp && !isFullWfaEmp && emp.workMode === 'HYBRID' && (
-                <div className="rounded-2xl border border-[#c9a96e]/25 bg-[#c9a96e]/[0.06] p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-[#e3c998]">
-                      <FiSliders size={13} />
-                      Jadwal Hari WFH di Rumah (Maks 3 Hari)
-                    </span>
-                    <span className="font-mono text-[11px] text-zinc-300">
-                      {emp.wfhDays.length}/3 dipilih
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                    {DAY_OPTIONS.map((d) => {
-                      const active = emp.wfhDays.includes(d.value)
-                      return (
-                        <button
-                          key={d.value}
-                          type="button"
-                          onClick={() => handleToggleHybridDay(emp, d.value)}
-                          className={`rounded-lg border py-1.5 text-[11px] font-medium transition cursor-pointer ${
-                            active
-                              ? 'border-[#c9a96e] bg-[#c9a96e] text-[#0a0a0c] font-semibold'
-                              : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
-                          }`}
-                        >
-                          {d.short}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
+                <HybridDaySelector
+                  selectedDays={emp.wfhDays}
+                  onChangeDays={(updatedDays) => handleSetHybridDays(emp.id, updatedDays)}
+                />
               )}
 
               <div className="flex flex-wrap gap-2.5 border-t border-white/[0.07] pt-3.5">

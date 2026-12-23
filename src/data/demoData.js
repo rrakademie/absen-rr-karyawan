@@ -264,8 +264,8 @@ export const INITIAL_ATTENDANCES = [
     workType: 'WFH',
     checkIn: '08:30',
     checkOut: '17:12',
-    status: 'WFH (Menunggu Approval)',
-    wfhApprovalStatus: 'pending',
+    status: 'WFH',
+    wfhApprovalStatus: 'approved',
     noteHtml:
       '<p>Menyelesaikan arsitektur DRY UI absensi karyawan dan struktur endpoint database cabang.</p>',
     attachments: ['screenshot-progress-ui.png'],
@@ -333,8 +333,8 @@ export const INITIAL_ATTENDANCES = [
     workType: 'WFA',
     checkIn: '09:05',
     checkOut: '17:20',
-    status: 'WFA (Menunggu Approval)',
-    wfhApprovalStatus: 'pending',
+    status: 'WFA',
+    wfhApprovalStatus: 'approved',
     noteHtml:
       '<p>Kunjungan presentasi program ke SMAN 3 Bandung &amp; follow-up MoU mitra sekolah.</p>',
     attachments: ['foto-presentasi-sman3.jpg'],

@@ -50,20 +50,16 @@ export default function ManagementLayout({ roleKey }) {
     : []
   const scopedLeaves = leaveRequests.filter(inScope)
 
-  const pendingLayer1 = scopedWfhRequests.filter((r) => r.status === 'pending').length
-  const pendingLayer2 = roleConfig.supportsWfh
-    ? scopedAttendances.filter((a) => a.wfhApprovalStatus === 'pending').length
-    : 0
   const pendingCuti = scopedLeaves.filter(
     (r) => r.leaveType === 'cuti' && r.status === 'pending'
   ).length
-  const pendingBadgeCount = pendingLayer1 + pendingLayer2 + pendingCuti
+  const pendingBadgeCount = pendingCuti
 
   const getPageTitle = () => {
     const path = location.pathname
     if (path.endsWith('/persetujuan')) {
       return roleConfig.supportsWfh
-        ? `Persetujuan Cuti, WFH & Hybrid · ${roleConfig.label}`
+        ? `Persetujuan Cuti & Pantau WFH/Sakit/Izin · ${roleConfig.label}`
         : `Persetujuan Cuti & Pantau Izin/Sakit · ${roleConfig.label}`
     }
     if (path.endsWith('/kelola-karyawan')) {
