@@ -28,6 +28,10 @@ const STATUS_BADGES = {
   'WFH (Menunggu Approval)': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   WFH: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
   'WFH (Ditolak)': 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+  'WFA (Sedang Bekerja)': 'border-sky-500/30 bg-sky-500/10 text-sky-300',
+  'WFA (Menunggu Approval)': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+  WFA: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  'WFA (Ditolak)': 'border-rose-500/30 bg-rose-500/10 text-rose-300',
 }
 
 export default function AttendanceDashboard() {
@@ -66,19 +70,24 @@ export default function AttendanceDashboard() {
     status: 'none',
   })
 
-  // Guru tidak punya WFH/Hybrid (selalu wajib WFO WiFi kantor)
+  // Guru selalu wajib WFO WiFi kantor; Marketing selalu WFA (Work From Anywhere)
+  const isWfaMode = roleConfig.isFullWfa || workMode === 'WFA'
   const isWfhToday =
-    roleConfig.allowWfh &&
-    (workMode === 'WFH' ||
-      (workMode === 'HYBRID' && isHybridWfhToday) ||
-      wfhPerm.status === 'approved')
+    isWfaMode ||
+    (roleConfig.allowWfh &&
+      (workMode === 'WFH' ||
+        (workMode === 'HYBRID' && isHybridWfhToday) ||
+        wfhPerm.status === 'approved'))
+  const remoteModeTag = isWfaMode ? 'WFA' : 'WFH'
 
   const computeStatus = () => {
     if (isWfhToday) {
-      if (wfhReport.approvalStatus === 'pending') return 'WFH (Menunggu Approval)'
-      if (wfhReport.approvalStatus === 'approved') return 'WFH'
-      if (wfhReport.approvalStatus === 'rejected') return 'WFH (Ditolak)'
-      if (wfhReport.startedAt) return 'WFH (Sedang Bekerja)'
+      if (wfhReport.approvalStatus === 'pending')
+        return `${remoteModeTag} (Menunggu Approval)`
+      if (wfhReport.approvalStatus === 'approved') return remoteModeTag
+      if (wfhReport.approvalStatus === 'rejected')
+        return `${remoteModeTag} (Ditolak)`
+      if (wfhReport.startedAt) return `${remoteModeTag} (Sedang Bekerja)`
       return 'Belum Absen'
     }
     if (wfoRecord.checkInAt && wfoRecord.checkOutAt) return 'Absen Pulang'
@@ -141,8 +150,8 @@ export default function AttendanceDashboard() {
     setWfhReport((prev) => ({ ...prev, startedAt: now }))
     Swal.fire({
       icon: 'success',
-      title: 'Mulai Kerja WFH Tercatat',
-      text: `Absen masuk WFH tercatat pukul ${formatShortTimeByZone(now, branch.timezone)}. Silakan submit laporan kerja saat selesai bekerja.`,
+      title: `Mulai Kerja ${remoteModeTag} Tercatat`,
+      text: `Absen masuk ${remoteModeTag} tercatat pukul ${formatShortTimeByZone(now, branch.timezone)}. Silakan submit laporan aktivitas saat selesai bekerja.`,
       background: '#141418',
       color: '#f4f4f5',
       confirmButtonColor: '#c9a96e',
@@ -259,7 +268,11 @@ export default function AttendanceDashboard() {
           <p className="mt-3 text-xs text-zinc-400">
             Mode hari ini:{' '}
             <span className="font-semibold text-[#e3c998]">
-              {isWfhToday ? 'WFH (Bebas Jaringan)' : 'WFO (Wajib WiFi Kantor)'}
+              {isWfaMode
+                ? 'WFA (Work From Anywhere · Lapangan)'
+                : isWfhToday
+                  ? 'WFH (Bebas Jaringan)'
+                  : 'WFO (Wajib WiFi Kantor)'}
             </span>
           </p>
         </div>
@@ -425,23 +438,39 @@ export default function AttendanceDashboard() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#c9a96e]">
-                    Absensi &amp; Laporan WFH ({profile.roleLabel})
+                    Absensi &amp; Laporan {remoteModeTag} ({profile.roleLabel})
                   </p>
                   <h2 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-white">
-                    {!wfhReport.startedAt ? 'Mulai Kerja dari Rumah' : 'Laporan Kerja Harian'}
+                    {!wfhReport.startedAt
+                      ? isWfaMode
+                        ? 'Mulai Aktivitas Lapangan (WFA)'
+                        : 'Mulai Kerja dari Rumah'
+                      : `Laporan Kerja ${remoteModeTag}`}
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-300">
-                  Bebas Jaringan ({zoneLabel})
+                  {isWfaMode ? `Anywhere / Lapangan (${zoneLabel})` : `Bebas Jaringan (${zoneLabel})`}
                 </span>
               </div>
 
               {!wfhReport.startedAt ? (
                 <div className="mt-5 space-y-5">
                   <p className="text-xs leading-relaxed text-zinc-400">
-                    Tekan tombol <strong className="text-zinc-200">Mulai Kerja</strong> untuk
-                    mencatat absen masuk WFH Anda. Setelah selesai bekerja, isi laporan
-                    aktivitas lalu kirim sebagai pengganti absen pulang.
+                    {isWfaMode ? (
+                      <>
+                        Role Anda aktif dalam mode{' '}
+                        <strong className="text-sky-300">WFA (Work From Anywhere)</strong>{' '}
+                        sehingga langsung beroperasi di lapangan tanpa perlu koneksi WiFi
+                        kantor. Tekan <strong className="text-zinc-200">Mulai Kerja ({remoteModeTag})</strong>{' '}
+                        untuk mencatat waktu mulai.
+                      </>
+                    ) : (
+                      <>
+                        Tekan tombol <strong className="text-zinc-200">Mulai Kerja</strong> untuk
+                        mencatat absen masuk WFH Anda. Setelah selesai bekerja, isi laporan
+                        aktivitas lalu kirim sebagai pengganti absen pulang.
+                      </>
+                    )}
                   </p>
 
                   <button
@@ -450,7 +479,7 @@ export default function AttendanceDashboard() {
                     className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-4 text-sm font-semibold text-[#0a0a0c] shadow-[0_10px_28px_rgba(201,169,110,0.22)] transition hover:brightness-105 cursor-pointer"
                   >
                     <FiPlay size={17} />
-                    <span>Mulai Kerja</span>
+                    <span>Mulai Kerja {isWfaMode ? '(WFA)' : ''}</span>
                   </button>
                 </div>
               ) : wfhReport.approvalStatus === 'none' ? (
@@ -549,7 +578,7 @@ export default function AttendanceDashboard() {
 
         {/* Kolom Kanan */}
         <aside className="lg:col-span-5 space-y-5">
-          {roleConfig.allowWfh && (
+          {roleConfig.allowWfh && !roleConfig.isFullWfa && (
             <div className="rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-5 sm:p-6 backdrop-blur-xl">
               <div className="flex items-start justify-between gap-3">
                 <div>

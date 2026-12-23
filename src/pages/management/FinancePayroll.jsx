@@ -17,7 +17,7 @@ import Swal from 'sweetalert2'
 import FileUploadBox from '@/components/ui/FileUploadBox'
 import PayslipPreviewModal from '@/components/ui/PayslipPreviewModal'
 import { MANAGEMENT_PAYROLL_PROFILES } from '@/data/demoData'
-import { BRANCH_OPTIONS } from '@/data/rolesConfig'
+import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
 import {
   BONUS_STATUS_META,
   calculateBonusClaimTotal,
@@ -413,13 +413,13 @@ export default function FinancePayroll() {
             className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           >
             <option value="ALL">Semua Role Penerima</option>
-            <option value="guru">guru</option>
-            <option value="fo">fo</option>
-            <option value="it_dev">it_dev</option>
-            <option value="media">media</option>
-            <option value="mstr-guru">mstr-guru</option>
-            <option value="mstr-aff-fo">mstr-aff-fo</option>
-            <option value="gen-man">gen-man</option>
+            {Object.values(ROLE_CONFIG)
+              .filter((cfg) => cfg.kind === 'employee' || cfg.receivesPayslip)
+              .map((cfg) => (
+                <option key={cfg.key} value={cfg.key}>
+                  {cfg.key}
+                </option>
+              ))}
           </select>
           <select
             value={branchFilter}

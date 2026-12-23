@@ -28,8 +28,8 @@ export default function ManagementLayout({ roleKey }) {
   const [attendances, setAttendances] = useState(INITIAL_ATTENDANCES)
   const [wfhRequests, setWfhRequests] = useState(INITIAL_WFH_REQUESTS)
   const [leaveRequests, setLeaveRequests] = useState(INITIAL_LEAVE_REQUESTS)
-  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v3', INITIAL_PAYSLIPS)
-  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v3', INITIAL_BONUSES)
+  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v4', INITIAL_PAYSLIPS)
+  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v4', INITIAL_BONUSES)
 
   useEffect(() => {
     const handleResize = () => {

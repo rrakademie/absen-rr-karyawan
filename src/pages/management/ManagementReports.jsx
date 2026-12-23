@@ -4,7 +4,9 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { FiDownload, FiFileText, FiFilter } from 'react-icons/fi'
 import Swal from 'sweetalert2'
+import PaginationControls from '@/components/ui/PaginationControls'
 import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
+import { usePagination } from '@/hooks/usePagination'
 import { getZoneLabel } from '@/utils/timezone'
 
 export default function ManagementReports() {
@@ -35,12 +37,23 @@ export default function ManagementReports() {
       branch: `${emp.branchName} (${getZoneLabel(emp.timezone)})`,
       wfoComplete: countStatus('Absen Pulang') + countStatus('Absen Datang'),
       incomplete: countStatus('Belum Absen Pulang'),
-      wfh: countStatus('WFH'),
+      wfh: countStatus('WFH') + countStatus('WFA'),
       sakit: countStatus('Sakit'),
       izin: countStatus('Izin'),
       cuti: countStatus('Cuti'),
     }
   })
+
+  const {
+    currentPage,
+    totalPages,
+    totalItems,
+    pageSize,
+    startIndex,
+    paginatedItems,
+    setPage,
+    resetPage,
+  } = usePagination(summaryRows, 10)
 
   const handleExportPdf = () => {
     const doc = new jsPDF({ orientation: 'landscape' })
@@ -54,18 +67,20 @@ export default function ManagementReports() {
     )
 
     const headers = [
+      'No',
       'Nama',
       ...(hasMultiRoleScope ? ['Role'] : []),
       'Cabang & Zona',
       'WFO',
       'Belum Pulang',
-      ...(roleConfig.supportsWfh ? ['WFH'] : []),
+      ...(roleConfig.supportsWfh ? ['WFH / WFA'] : []),
       'Sakit',
       'Izin',
       'Cuti',
     ]
 
-    const body = summaryRows.map((r) => [
+    const body = summaryRows.map((r, idx) => [
+      idx + 1,
       r.fullName,
       ...(hasMultiRoleScope ? [r.role] : []),
       r.branch,
@@ -107,13 +122,19 @@ export default function ManagementReports() {
           <input
             type="month"
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
+            onChange={(e) => {
+              setMonth(e.target.value)
+              resetPage()
+            }}
             className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           />
           {hasMultiRoleScope && (
             <select
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
+              onChange={(e) => {
+                setRoleFilter(e.target.value)
+                resetPage()
+              }}
               className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
             >
               <option value="ALL">Semua Role</option>
@@ -126,7 +147,10 @@ export default function ManagementReports() {
           )}
           <select
             value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
+            onChange={(e) => {
+              setBranchFilter(e.target.value)
+              resetPage()
+            }}
             className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           >
             <option value="ALL">Semua Cabang</option>
@@ -164,6 +188,7 @@ export default function ManagementReports() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-white/[0.08] bg-white/[0.02] text-[11px] uppercase tracking-wider text-zinc-400">
+                <th className="w-12 px-3 py-4 font-semibold text-center">No</th>
                 <th className="px-5 py-4 font-semibold">Nama</th>
                 {hasMultiRoleScope && <th className="px-4 py-4 font-semibold">Role</th>}
                 <th className="px-4 py-4 font-semibold">Cabang &amp; Zona</th>
@@ -172,7 +197,7 @@ export default function ManagementReports() {
                   Belum Pulang
                 </th>
                 {roleConfig.supportsWfh && (
-                  <th className="px-3 py-4 font-semibold text-center">WFH</th>
+                  <th className="px-3 py-4 font-semibold text-center">WFH / WFA</th>
                 )}
                 <th className="px-3 py-4 font-semibold text-center">Sakit</th>
                 <th className="px-3 py-4 font-semibold text-center">Izin</th>
@@ -180,11 +205,29 @@ export default function ManagementReports() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
-              {summaryRows.map((row) => (
-                <tr key={row.id} className="hover:bg-white/[0.02]">
-                  <td className="px-5 py-4 font-medium text-white">
-                    {row.fullName}
+              {paginatedItems.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={
+                      7 +
+                      (hasMultiRoleScope ? 1 : 0) +
+                      (roleConfig.supportsWfh ? 1 : 0) +
+                      1
+                    }
+                    className="px-5 py-8 text-center text-xs text-zinc-400"
+                  >
+                    Tidak ada data rekap yang sesuai filter.
                   </td>
+                </tr>
+              ) : (
+                paginatedItems.map((row, idx) => (
+                  <tr key={row.id} className="hover:bg-white/[0.02]">
+                    <td className="px-3 py-4 text-center font-mono text-xs text-zinc-400">
+                      {startIndex + idx + 1}
+                    </td>
+                    <td className="px-5 py-4 font-medium text-white">
+                      {row.fullName}
+                    </td>
                   {hasMultiRoleScope && (
                     <td className="px-4 py-4">
                       <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-[#e3c998]">
@@ -214,7 +257,8 @@ export default function ManagementReports() {
                     {row.cuti}
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -222,13 +266,21 @@ export default function ManagementReports() {
 
       {/* Mobile Cards */}
       <div className="space-y-3 md:hidden">
-        {summaryRows.map((row) => (
+        {paginatedItems.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-6 text-center text-xs text-zinc-400">
+            Tidak ada data rekap yang sesuai filter.
+          </div>
+        ) : (
+          paginatedItems.map((row, idx) => (
           <div
             key={row.id}
             className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 space-y-3"
           >
             <div>
               <p className="text-sm font-semibold text-white">
+                <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                  #{startIndex + idx + 1}
+                </span>
                 {row.fullName}{' '}
                 {hasMultiRoleScope && (
                   <span className="ml-1 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e3c998]">
@@ -253,7 +305,7 @@ export default function ManagementReports() {
               </div>
               {roleConfig.supportsWfh && (
                 <div>
-                  <p className="text-zinc-500">WFH</p>
+                  <p className="text-zinc-500">WFH/WFA</p>
                   <p className="font-mono font-semibold text-sky-300">{row.wfh}</p>
                 </div>
               )}
@@ -271,8 +323,19 @@ export default function ManagementReports() {
               </div>
             </div>
           </div>
-        ))}
+        ))
+        )}
       </div>
+
+      <PaginationControls
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={pageSize}
+        startIndex={startIndex}
+        onPageChange={setPage}
+        itemLabel="karyawan"
+      />
     </div>
   )
 }

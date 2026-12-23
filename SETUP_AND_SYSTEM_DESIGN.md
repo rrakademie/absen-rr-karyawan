@@ -46,24 +46,31 @@ Aplikasi memakai **1 UI Dashboard Terpadu** yang isi & datanya otomatis disesuai
 **1. Role Karyawan (Melakukan Absen Harian):**
 - **`guru`** → data absen & pengajuan masuk ke **`mstr-guru`** (+ `finance`, `gen-man`, `direktur`). **Full WFO (wajib WiFi kantor, tidak ada WFH/Hybrid).**
 - **`fo`** *(Front Office)*, **`media`** → data absen & pengajuan masuk ke **`mstr-aff-fo`** (+ `finance`, `gen-man`, `direktur`).
+- **`marketing`** → data absen & pengajuan masuk ke **`mstr-aff-fo`** (+ `finance`, `gen-man`, `direktur`). **Status kerja WFA (*Work From Anywhere*)** karena langsung kerja di lapangan tanpa ke kantor.
 - **`it_dev`** → data absen & pengajuan masuk ke **`mstr-aff-fo`** (+ `finance`, `gen-man`, `direktur`), **sekaligus menjadi satu-satunya role yang dapat mengatur IP WiFi cabang**.
-*(Catatan: role **`affiliate`** tidak ikut sistem absensi karena kerja lapangan di luar dan lapor mandiri).*
+- **`international`** → data absen & pengajuan masuk ke **`mstr-inter`** (+ `finance`, `gen-man`, `direktur`).
+- **`sarana`** → data absen & pengajuan masuk ke **`mstr-sarana`** (+ `finance`, `gen-man`, `direktur`).
 
 **2. Role Pemantau / Atasan (TIDAK Melakukan Absen — Hanya Pantau & Kelola):**
 - **`mstr-guru`** → memantau & mengelola khusus role **`guru`** lintas semua cabang (dengan filter cabang).
-- **`mstr-aff-fo`** → memantau & mengelola khusus role **`it_dev`**, **`fo`**, dan **`media`** lintas semua cabang (dengan filter cabang).
-- **`finance`** *(1 akun khusus, tanpa bawahan)* → **Full Akses** memantau & mengelola **seluruh karyawan** lintas role & lintas cabang (dengan filter role & cabang).
+- **`mstr-aff-fo`** → memantau & mengelola role **`it_dev`**, **`fo`**, **`media`**, dan **`marketing`** lintas semua cabang (dengan filter cabang).
+- **`mstr-inter`** → memantau & mengelola khusus role **`international`** lintas semua cabang (dengan filter cabang).
+- **`mstr-sarana`** → memantau & mengelola khusus role **`sarana`** lintas semua cabang (dengan filter cabang).
+- **`finance`** *(1 akun khusus, tanpa bawahan)* → **Full Akses** memantau absensi & export laporan **seluruh karyawan** lintas role & lintas cabang, serta mengelola **Slip Gaji & Bonus** (tanpa menu Kelola Karyawan / akun).
 - **`gen-man`** *(General Manager)* → **Full Akses** memantau & mengelola **seluruh karyawan** lintas role & lintas cabang.
 - **`direktur`** *(CEO / Direktur)* → **Full Akses** memantau & mengelola **seluruh karyawan** lintas role & lintas cabang.
 
-| Role | Absen Harian? | Cakupan Data Karyawan | Approve / Reject (`Cuti`, `WFH`, `Hybrid`) | Kelola Karyawan & Export | Setting IP WiFi Cabang |
+| Role | Absen Harian? | Cakupan Data Karyawan | Approve / Reject (`Cuti`, `WFH/WFA`, `Hybrid`) | Kelola Karyawan & Export | Setting IP WiFi Cabang |
 | :--- | :---: | :--- | :---: | :---: | :---: |
 | **`guru`** | ✅ Ya (WFO saja) | Pribadi | ❌ | ❌ | ❌ |
-| **`fo`**, **`media`** | ✅ Ya | Pribadi | ❌ | ❌ | ❌ |
+| **`fo`**, **`media`**, **`international`**, **`sarana`** | ✅ Ya | Pribadi | ❌ | ❌ | ❌ |
+| **`marketing`** | ✅ Ya (Full WFA) | Pribadi | ❌ | ❌ | ❌ |
 | **`it_dev`** | ✅ Ya | Pribadi | ❌ | ❌ | ✅ **Eksklusif** |
 | **`mstr-guru`** | ❌ Tidak | Semua cabang — khusus `guru` | ✅ Khusus `guru` (`Cuti` saja) | ✅ Khusus `guru` | ❌ |
-| **`mstr-aff-fo`** | ❌ Tidak | Semua cabang — `it_dev`, `fo`, `media` | ✅ Khusus `it_dev`, `fo`, `media` | ✅ Khusus `it_dev`, `fo`, `media` | ❌ |
-| **`finance`** | ❌ Tidak | Semua cabang — **Semua Role** | ✅ Full Akses | ✅ Full Akses | ❌ |
+| **`mstr-aff-fo`** | ❌ Tidak | Semua cabang — `it_dev`, `fo`, `media`, `marketing` | ✅ Khusus scope | ✅ Khusus scope | ❌ |
+| **`mstr-inter`** | ❌ Tidak | Semua cabang — khusus `international` | ✅ Khusus `international` | ✅ Khusus `international` | ❌ |
+| **`mstr-sarana`** | ❌ Tidak | Semua cabang — khusus `sarana` | ✅ Khusus `sarana` | ✅ Khusus `sarana` | ❌ |
+| **`finance`** | ❌ Tidak | Semua cabang — **Semua Role** | ✅ Full Akses | ✅ Export Laporan & Payroll (tanpa Kelola Karyawan) | ❌ |
 | **`gen-man`** | ❌ Tidak | Semua cabang — **Semua Role** | ✅ Full Akses | ✅ Full Akses | ❌ |
 | **`direktur`** | ❌ Tidak | Semua cabang — **Semua Role** | ✅ Full Akses | ✅ Full Akses | ❌ |
 
@@ -71,7 +78,9 @@ Aplikasi memakai **1 UI Dashboard Terpadu** yang isi & datanya otomatis disesuai
 ```js
 const ROLE_SCOPE_MAP = {
   'mstr-guru': ['guru'],
-  'mstr-aff-fo': ['it_dev', 'fo', 'media'],
+  'mstr-aff-fo': ['it_dev', 'fo', 'media', 'marketing'],
+  'mstr-inter': ['international'],
+  'mstr-sarana': ['sarana'],
   'finance': 'ALL',
   'gen-man': 'ALL',
   'direktur': 'ALL',
@@ -216,9 +225,9 @@ CREATE TABLE employees (
   email VARCHAR(120) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   role VARCHAR(40) NOT NULL DEFAULT 'guru'
-    COMMENT 'Absen: guru, it_dev, fo, media | Pemantau: mstr-guru, mstr-aff-fo, finance, gen-man, direktur',
+    COMMENT 'Absen: guru, it_dev, fo, media, marketing, international, sarana | Pemantau: mstr-guru, mstr-aff-fo, mstr-inter, mstr-sarana, finance, gen-man, direktur',
   position VARCHAR(80) NULL,
-  work_mode ENUM('WFO', 'WFH', 'HYBRID') NOT NULL DEFAULT 'WFO',
+  work_mode ENUM('WFO', 'WFH', 'HYBRID', 'WFA') NOT NULL DEFAULT 'WFO',
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -277,7 +286,7 @@ CREATE TABLE attendances (
   employee_id INT NOT NULL,
   branch_id INT NOT NULL,
   attendance_date DATE NOT NULL COMMENT 'Tanggal lokal sesuai timezone cabang saat absen',
-  work_type ENUM('WFO', 'WFH') NOT NULL,
+  work_type ENUM('WFO', 'WFH', 'WFA') NOT NULL,
   check_in_at DATETIME NULL COMMENT 'Disimpan dalam UTC',
   check_out_at DATETIME NULL COMMENT 'Disimpan dalam UTC; waktu pulang WFO atau waktu submit laporan WFH',
   check_in_ip VARCHAR(64) NULL,

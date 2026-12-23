@@ -12,17 +12,28 @@ import {
   FiX,
 } from 'react-icons/fi'
 import Swal from 'sweetalert2'
+import PaginationControls from '@/components/ui/PaginationControls'
 import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
+import { usePagination } from '@/hooks/usePagination'
 import { sanitizeHtml } from '@/utils/sanitizeHtml'
 
 function getStatusBadge(status) {
-  if (status === 'Absen Pulang' || status === 'Absen Datang' || status === 'WFH') {
+  if (
+    status === 'Absen Pulang' ||
+    status === 'Absen Datang' ||
+    status === 'WFH' ||
+    status === 'WFA'
+  ) {
     return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
   }
-  if (status === 'Belum Absen Pulang' || status === 'WFH (Menunggu Approval)') {
+  if (
+    status === 'Belum Absen Pulang' ||
+    status === 'WFH (Menunggu Approval)' ||
+    status === 'WFA (Menunggu Approval)'
+  ) {
     return 'border-amber-500/30 bg-amber-500/10 text-amber-300'
   }
-  if (status === 'WFH (Ditolak)') {
+  if (status === 'WFH (Ditolak)' || status === 'WFA (Ditolak)') {
     return 'border-rose-500/30 bg-rose-500/10 text-rose-300'
   }
   if (status === 'Sakit' || status === 'Izin' || status === 'Cuti') {
@@ -52,6 +63,17 @@ export default function ManagementDashboard() {
       row.role.toLowerCase().includes(search.toLowerCase())
     return matchBranch && matchRole && matchStatus && matchSearch
   })
+
+  const {
+    currentPage,
+    totalPages,
+    totalItems,
+    pageSize,
+    startIndex,
+    paginatedItems,
+    setPage,
+    resetPage,
+  } = usePagination(filteredRows, 10)
 
   const totalAktif = employees.filter(
     (e) =>
@@ -216,7 +238,10 @@ export default function ManagementDashboard() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                resetPage()
+              }}
               placeholder="Cari nama karyawan..."
               className="w-full rounded-xl border border-white/10 bg-[#18181d] py-2.5 pl-9 pr-3 text-base sm:text-xs text-white placeholder-zinc-500 outline-none focus:border-[#c9a96e]/70"
             />
@@ -225,7 +250,10 @@ export default function ManagementDashboard() {
           {hasMultiRoleScope && (
             <select
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
+              onChange={(e) => {
+                setRoleFilter(e.target.value)
+                resetPage()
+              }}
               className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
             >
               <option value="ALL">Semua Role</option>
@@ -239,7 +267,10 @@ export default function ManagementDashboard() {
 
           <select
             value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
+            onChange={(e) => {
+              setBranchFilter(e.target.value)
+              resetPage()
+            }}
             className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           >
             <option value="ALL">Semua Cabang</option>
@@ -252,7 +283,10 @@ export default function ManagementDashboard() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value)
+              resetPage()
+            }}
             className="rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           >
             <option value="ALL">Semua Status</option>
@@ -263,6 +297,8 @@ export default function ManagementDashboard() {
               <>
                 <option value="WFH (Menunggu Approval)">WFH (Menunggu Approval)</option>
                 <option value="WFH">WFH</option>
+                <option value="WFA (Menunggu Approval)">WFA (Menunggu Approval)</option>
+                <option value="WFA">WFA</option>
               </>
             )}
             <option value="Sakit">Sakit</option>
@@ -278,6 +314,7 @@ export default function ManagementDashboard() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-white/[0.08] bg-white/[0.02] text-[11px] uppercase tracking-wider text-zinc-400">
+                <th className="w-12 px-3 py-4 font-semibold text-center">No</th>
                 <th className="px-5 py-4 font-semibold">Karyawan</th>
                 {hasMultiRoleScope && <th className="px-4 py-4 font-semibold">Role</th>}
                 <th className="px-4 py-4 font-semibold">Cabang</th>
@@ -289,9 +326,22 @@ export default function ManagementDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
-              {filteredRows.map((row) => (
-                <tr key={row.id} className="transition hover:bg-white/[0.02]">
-                  <td className="px-5 py-4">
+              {paginatedItems.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={hasMultiRoleScope ? 9 : 8}
+                    className="px-5 py-8 text-center text-xs text-zinc-400"
+                  >
+                    Tidak ada data absensi yang sesuai filter.
+                  </td>
+                </tr>
+              ) : (
+                paginatedItems.map((row, idx) => (
+                  <tr key={row.id} className="transition hover:bg-white/[0.02]">
+                    <td className="px-3 py-4 text-center font-mono text-xs text-zinc-400">
+                      {startIndex + idx + 1}
+                    </td>
+                    <td className="px-5 py-4">
                     <p className="font-medium text-white">{row.fullName}</p>
                     <p className="text-[11px] text-zinc-500">Mode: {row.workType}</p>
                   </td>
@@ -335,7 +385,9 @@ export default function ManagementDashboard() {
                           Lengkapi Pulang
                         </button>
                       )}
-                      {(row.workType === 'WFH' || row.attachments.length > 0) && (
+                      {(row.workType === 'WFH' ||
+                        row.workType === 'WFA' ||
+                        row.attachments.length > 0) && (
                         <button
                           type="button"
                           onClick={() => setSelectedDetail(row)}
@@ -343,14 +395,15 @@ export default function ManagementDashboard() {
                         >
                           <FiEye size={12} />
                           {row.wfhApprovalStatus === 'pending'
-                            ? 'Review WFH'
+                            ? `Review ${row.workType}`
                             : 'Lihat Detail'}
                         </button>
                       )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -358,14 +411,24 @@ export default function ManagementDashboard() {
 
       {/* Mobile Cards */}
       <div className="space-y-3 lg:hidden">
-        {filteredRows.map((row) => (
+        {paginatedItems.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-6 text-center text-xs text-zinc-400">
+            Tidak ada data absensi yang sesuai filter.
+          </div>
+        ) : (
+          paginatedItems.map((row, idx) => (
           <div
             key={row.id}
             className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 space-y-3"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-white">{row.fullName}</p>
+                <p className="text-sm font-semibold text-white">
+                  <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                    #{startIndex + idx + 1}
+                  </span>
+                  {row.fullName}
+                </p>
                 <p className="text-[11px] text-zinc-400">
                   <span className="font-mono text-[#e3c998]">{row.role}</span> ·{' '}
                   {row.branchName} ({row.zoneLabel}) ·{' '}
@@ -410,21 +473,34 @@ export default function ManagementDashboard() {
                   Lengkapi Jam Pulang
                 </button>
               )}
-              {(row.workType === 'WFH' || row.attachments.length > 0) && (
+              {(row.workType === 'WFH' ||
+                row.workType === 'WFA' ||
+                row.attachments.length > 0) && (
                 <button
                   type="button"
                   onClick={() => setSelectedDetail(row)}
                   className="flex-1 rounded-xl border border-[#c9a96e]/35 bg-[#c9a96e]/10 px-3 py-2 text-xs font-medium text-[#e3c998] cursor-pointer"
                 >
                   {row.wfhApprovalStatus === 'pending'
-                    ? 'Review Laporan WFH'
+                    ? `Review Laporan ${row.workType}`
                     : 'Lihat Detail'}
                 </button>
               )}
             </div>
           </div>
-        ))}
+        ))
+        )}
       </div>
+
+      <PaginationControls
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={pageSize}
+        startIndex={startIndex}
+        onPageChange={setPage}
+        itemLabel="absensi"
+      />
 
       {/* Modal Detail / Review */}
       {selectedDetail && (

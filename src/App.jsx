@@ -20,11 +20,16 @@ const ATTENDANCE_ROUTES = [
   { path: '/fo', roleKey: 'fo' },
   { path: '/it-dev', roleKey: 'it_dev' },
   { path: '/media', roleKey: 'media' },
+  { path: '/marketing', roleKey: 'marketing' },
+  { path: '/international', roleKey: 'international' },
+  { path: '/sarana', roleKey: 'sarana' },
 ]
 
 const MANAGEMENT_ROUTES = [
   { path: '/master-guru', roleKey: 'mstr-guru', payrollMode: 'self' },
   { path: '/master-aff-fo', roleKey: 'mstr-aff-fo', payrollMode: 'self' },
+  { path: '/master-inter', roleKey: 'mstr-inter', payrollMode: 'self' },
+  { path: '/master-sarana', roleKey: 'mstr-sarana', payrollMode: 'self' },
   { path: '/finance', roleKey: 'finance', payrollMode: 'manage' },
   { path: '/gen-man', roleKey: 'gen-man', payrollMode: 'self' },
   { path: '/direktur', roleKey: 'direktur', payrollMode: 'none' },
@@ -63,7 +68,9 @@ export default function App() {
           >
             <Route index element={<ManagementDashboard />} />
             <Route path="persetujuan" element={<ManagementPersetujuan />} />
-            <Route path="kelola-karyawan" element={<ManagementEmployees />} />
+            {roleKey !== 'finance' && (
+              <Route path="kelola-karyawan" element={<ManagementEmployees />} />
+            )}
             <Route path="laporan" element={<ManagementReports />} />
             {payrollMode === 'manage' && (
               <Route path="slip-gaji" element={<FinancePayroll />} />

@@ -121,7 +121,7 @@ export default function ManagementPersetujuan() {
 
   const filteredWfhReq = applyFilters(wfhRequests)
   const filteredWfhAtt = applyFilters(
-    attendances.filter((a) => a.workType === 'WFH')
+    attendances.filter((a) => a.workType === 'WFH' || a.workType === 'WFA')
   )
   const filteredCuti = applyFilters(
     leaveRequests.filter((l) => l.leaveType === 'cuti')

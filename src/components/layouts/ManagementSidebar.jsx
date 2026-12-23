@@ -28,6 +28,7 @@ export default function ManagementSidebar({
     key,
     sampleUser,
     canManagePayroll,
+    canManageEmployees = true,
     receivesPayslip,
   } = roleConfig
 
@@ -38,7 +39,15 @@ export default function ManagementSidebar({
       icon: FiCheckSquare,
       path: `${basePath}/persetujuan`,
     },
-    { name: 'Kelola Karyawan', icon: FiUsers, path: `${basePath}/kelola-karyawan` },
+    ...(canManageEmployees
+      ? [
+          {
+            name: 'Kelola Karyawan',
+            icon: FiUsers,
+            path: `${basePath}/kelola-karyawan`,
+          },
+        ]
+      : []),
     { name: 'Laporan & Export', icon: FiBarChart2, path: `${basePath}/laporan` },
     ...(canManagePayroll
       ? [

@@ -27,8 +27,8 @@ export default function AttendanceLayout({ roleKey }) {
   const [workMode, setWorkMode] = useState(roleConfig.defaultWorkMode || 'WFO')
   const [isHybridWfhToday, setIsHybridWfhToday] = useState(true)
   const [branchNetworks, setBranchNetworks] = useState(INITIAL_BRANCH_NETWORKS)
-  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v3', INITIAL_PAYSLIPS)
-  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v3', INITIAL_BONUSES)
+  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v4', INITIAL_PAYSLIPS)
+  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v4', INITIAL_BONUSES)
 
   const branch =
     BRANCH_OPTIONS.find((b) => b.code === branchCode) || BRANCH_OPTIONS[0]
@@ -43,7 +43,11 @@ export default function AttendanceLayout({ roleKey }) {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  const effectiveWorkMode = roleConfig.allowWfh ? workMode : 'WFO'
+  const effectiveWorkMode = roleConfig.isFullWfa
+    ? 'WFA'
+    : roleConfig.allowWfh
+      ? workMode
+      : 'WFO'
 
   const profile = {
     ...roleConfig.sampleUser,
@@ -102,7 +106,12 @@ export default function AttendanceLayout({ roleKey }) {
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-[#c9a96e]">
               Simulasi Kondisi {roleConfig.label}
-              {!roleConfig.allowWfh ? ' (Full WFO · Wajib WiFi)' : ''}:
+              {roleConfig.isFullWfa
+                ? ' (Full WFA · Work From Anywhere)'
+                : !roleConfig.allowWfh
+                  ? ' (Full WFO · Wajib WiFi)'
+                  : ''}
+              :
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <select
@@ -129,7 +138,7 @@ export default function AttendanceLayout({ roleKey }) {
                 WiFi Kantor: {isOfficeWifi ? 'ON' : 'OFF'}
               </button>
 
-              {roleConfig.allowWfh && (
+              {roleConfig.allowWfh && !roleConfig.isFullWfa && (
                 <>
                   <div className="flex overflow-hidden rounded-lg border border-white/10 bg-white/[0.03]">
                     {['WFO', 'HYBRID', 'WFH'].map((mode) => (

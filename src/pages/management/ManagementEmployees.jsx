@@ -2,9 +2,17 @@ import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { FiAward, FiKey, FiPower, FiSearch, FiSliders, FiWifi } from 'react-icons/fi'
 import Swal from 'sweetalert2'
+import PaginationControls from '@/components/ui/PaginationControls'
 import { BRANCH_OPTIONS, DAY_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
+import { usePagination } from '@/hooks/usePagination'
 import { formatRupiah } from '@/utils/currency'
 import { getZoneLabel } from '@/utils/timezone'
+
+let empBonusSeq = 4000
+const nextEmpBonusId = () => {
+  empBonusSeq += 1
+  return empBonusSeq
+}
 
 export default function ManagementEmployees() {
   const { roleConfig, employees, setEmployees, setBonuses } = useOutletContext()
@@ -23,6 +31,17 @@ export default function ManagementEmployees() {
       emp.email.toLowerCase().includes(search.toLowerCase())
     return matchBranch && matchRole && matchSearch
   })
+
+  const {
+    currentPage,
+    totalPages,
+    totalItems,
+    pageSize,
+    startIndex,
+    paginatedItems,
+    setPage,
+    resetPage,
+  } = usePagination(filtered, 10)
 
   const handleChangeWorkMode = (empId, nextMode) => {
     setEmployees((prev) =>
@@ -148,19 +167,26 @@ export default function ManagementEmployees() {
     const isFinance = roleConfig.canManagePayroll
     setBonuses((prev) => [
       {
-        id: Date.now(),
+        id: nextEmpBonusId(),
         recipientId: emp.id,
         recipientName: emp.fullName,
         recipientRole: emp.role,
         branchCode: emp.branchCode,
         branchName: emp.branchName,
         period: formValues.period,
-        title: formValues.title,
-        amount: formValues.amount,
+        items: [
+          {
+            id: nextEmpBonusId(),
+            title: formValues.title,
+            amount: formValues.amount,
+          },
+        ],
         note: '',
-        source: isFinance ? 'finance' : 'master',
+        headNote: isFinance ? '' : `Diinput oleh ${roleConfig.key}`,
+        financeNote: isFinance ? 'Ditambahkan langsung Finance' : '',
         submittedByRole: roleConfig.key,
-        status: isFinance ? 'approved' : 'pending',
+        status: isFinance ? 'approved' : 'pending_finance',
+        updatedAt: new Date().toISOString().slice(0, 10),
       },
       ...prev,
     ])
@@ -183,7 +209,10 @@ export default function ManagementEmployees() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              resetPage()
+            }}
             placeholder="Cari nama atau email..."
             className="w-full rounded-xl border border-white/10 bg-[#18181d] py-2.5 pl-9 pr-3 text-base sm:text-xs text-white placeholder-zinc-500 outline-none focus:border-[#c9a96e]/70"
           />
@@ -193,7 +222,10 @@ export default function ManagementEmployees() {
           {hasMultiRoleScope && (
             <select
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
+              onChange={(e) => {
+                setRoleFilter(e.target.value)
+                resetPage()
+              }}
               className="flex-1 sm:flex-initial rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
             >
               <option value="ALL">Semua Role</option>
@@ -207,7 +239,10 @@ export default function ManagementEmployees() {
 
           <select
             value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
+            onChange={(e) => {
+              setBranchFilter(e.target.value)
+              resetPage()
+            }}
             className="flex-1 sm:flex-initial rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
           >
             <option value="ALL">Semua Cabang</option>
@@ -221,8 +256,10 @@ export default function ManagementEmployees() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {filtered.map((emp) => {
-          const allowWfhForEmp = ROLE_CONFIG[emp.role]?.allowWfh ?? true
+        {paginatedItems.map((emp, idx) => {
+          const empRoleCfg = ROLE_CONFIG[emp.role]
+          const allowWfhForEmp = empRoleCfg?.allowWfh ?? true
+          const isFullWfaEmp = empRoleCfg?.isFullWfa ?? false
 
           return (
             <div
@@ -232,6 +269,9 @@ export default function ManagementEmployees() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                      #{startIndex + idx + 1}
+                    </span>
                     <h3 className="text-base font-semibold text-white">
                       {emp.fullName}
                     </h3>
@@ -261,6 +301,10 @@ export default function ManagementEmployees() {
                     <FiWifi size={12} />
                     WFO Wajib WiFi
                   </span>
+                ) : isFullWfaEmp ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[11px] font-semibold text-sky-300">
+                    WFA · Anywhere
+                  </span>
                 ) : (
                   <div className="flex overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
                     {['WFO', 'HYBRID', 'WFH'].map((mode) => (
@@ -281,7 +325,7 @@ export default function ManagementEmployees() {
                 )}
               </div>
 
-              {allowWfhForEmp && emp.workMode === 'HYBRID' && (
+              {allowWfhForEmp && !isFullWfaEmp && emp.workMode === 'HYBRID' && (
                 <div className="rounded-2xl border border-[#c9a96e]/25 bg-[#c9a96e]/[0.06] p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="inline-flex items-center gap-1.5 font-medium text-[#e3c998]">
@@ -348,6 +392,16 @@ export default function ManagementEmployees() {
           )
         })}
       </div>
+
+      <PaginationControls
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={pageSize}
+        startIndex={startIndex}
+        onPageChange={setPage}
+        itemLabel="karyawan"
+      />
     </div>
   )
 }
