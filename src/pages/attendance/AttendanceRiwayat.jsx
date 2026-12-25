@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { FiFilter } from 'react-icons/fi'
 import PaginationControls from '@/components/ui/PaginationControls'
-import { INITIAL_ATTENDANCES } from '@/data/demoData'
 import { usePagination } from '@/hooks/usePagination'
+import api from '@/utils/axios'
 import { getZoneLabel } from '@/utils/timezone'
 
 function getBadgeClass(status) {
@@ -15,11 +15,7 @@ function getBadgeClass(status) {
   ) {
     return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
   }
-  if (
-    status === 'Belum Absen Pulang' ||
-    status === 'WFH (Menunggu Approval)' ||
-    status === 'WFA (Menunggu Approval)'
-  ) {
+  if (status === 'Belum Absen Pulang') {
     return 'border-amber-500/30 bg-amber-500/10 text-amber-300'
   }
   if (
@@ -37,16 +33,27 @@ function getBadgeClass(status) {
 export default function AttendanceRiwayat() {
   const { branch, roleConfig } = useOutletContext()
   const zoneLabel = getZoneLabel(branch.timezone)
-  const [selectedMonth, setSelectedMonth] = useState('2026-12')
+  const [selectedMonth, setSelectedMonth] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [rows, setRows] = useState([])
 
-  const roleRows = INITIAL_ATTENDANCES.filter((row) => row.role === roleConfig.key)
-
-  const filtered = roleRows.filter((row) => {
-    const matchMonth = !selectedMonth || row.date.startsWith(selectedMonth)
-    const matchStatus = statusFilter === 'ALL' || row.status === statusFilter
-    return matchMonth && matchStatus
-  })
+  useEffect(() => {
+    let active = true
+    api
+      .get('/attendance/history', {
+        params: {
+          ...(selectedMonth ? { month: selectedMonth } : {}),
+          status: statusFilter,
+        },
+      })
+      .then(({ data }) => {
+        if (active) setRows(data?.history || [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [selectedMonth, statusFilter])
 
   const {
     currentPage,
@@ -57,7 +64,7 @@ export default function AttendanceRiwayat() {
     paginatedItems,
     setPage,
     resetPage,
-  } = usePagination(filtered, 10)
+  } = usePagination(rows, 10)
 
   return (
     <div className="space-y-6">
@@ -94,14 +101,12 @@ export default function AttendanceRiwayat() {
               <>
                 <option value="WFH (Sedang Bekerja)">WFH (Sedang Bekerja)</option>
                 <option value="WFH">WFH</option>
-                <option value="WFH (Menunggu Approval)">WFH (Menunggu Approval)</option>
               </>
             )}
             {roleConfig.isFullWfa && (
               <>
                 <option value="WFA (Sedang Bekerja)">WFA (Sedang Bekerja)</option>
                 <option value="WFA">WFA</option>
-                <option value="WFA (Menunggu Approval)">WFA (Menunggu Approval)</option>
               </>
             )}
             <option value="Sakit">Sakit</option>
@@ -150,10 +155,10 @@ export default function AttendanceRiwayat() {
                     </td>
                     <td className="px-5 py-4 text-xs text-zinc-300">{row.workType}</td>
                     <td className="px-5 py-4 font-mono text-xs text-zinc-200">
-                      {row.checkIn ? `${row.checkIn} ${zoneLabel}` : '-'}
+                      {row.checkIn ? `${row.checkIn} ${row.zoneLabel || zoneLabel}` : '-'}
                     </td>
                     <td className="px-5 py-4 font-mono text-xs text-zinc-400">
-                      {row.checkOut ? `${row.checkOut} ${zoneLabel}` : '-'}
+                      {row.checkOut ? `${row.checkOut} ${row.zoneLabel || zoneLabel}` : '-'}
                     </td>
                     <td className="px-5 py-4">
                       <span
@@ -209,13 +214,13 @@ export default function AttendanceRiwayat() {
                 <div>
                   <p className="text-zinc-500">Masuk</p>
                   <p className="font-mono text-zinc-200">
-                    {row.checkIn ? `${row.checkIn} ${zoneLabel}` : '-'}
+                    {row.checkIn ? `${row.checkIn} ${row.zoneLabel || zoneLabel}` : '-'}
                   </p>
                 </div>
                 <div>
                   <p className="text-zinc-500">Pulang/Submit</p>
                   <p className="font-mono text-zinc-400">
-                    {row.checkOut ? `${row.checkOut} ${zoneLabel}` : '-'}
+                    {row.checkOut ? `${row.checkOut} ${row.zoneLabel || zoneLabel}` : '-'}
                   </p>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import {
   FiCrosshair,
@@ -8,17 +8,49 @@ import {
   FiWifi,
 } from 'react-icons/fi'
 import Swal from 'sweetalert2'
+import api from '@/utils/axios'
 import { getZoneLabel } from '@/utils/timezone'
 
 export default function ItWifiSettings() {
-  const { profile, branchNetworks, setBranchNetworks } = useOutletContext()
-  const [selectedBranchId, setSelectedBranchId] = useState(
-    branchNetworks[0]?.branchId || 1
-  )
+  const { profile, refreshContext } = useOutletContext()
+  const [branchNetworks, setBranchNetworks] = useState([])
+  const [selectedBranchId, setSelectedBranchId] = useState(1)
   const [label, setLabel] = useState('')
   const [ipAddress, setIpAddress] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  // Proteksi eksklusif role it_dev
+  const loadNetworks = useCallback(async () => {
+    try {
+      const { data } = await api.get('/it/branches')
+      const list = data?.branches || []
+      setBranchNetworks(list)
+      if (list.length > 0) {
+        setSelectedBranchId((prev) =>
+          list.some((b) => b.branchId === prev) ? prev : list[0].branchId
+        )
+      }
+    } catch {
+      // Handled by interceptor
+    }
+  }, [])
+
+  useEffect(() => {
+    if (profile.role !== 'it_dev') return
+    let active = true
+    api
+      .get('/it/branches')
+      .then(({ data }) => {
+        if (!active) return
+        const list = data?.branches || []
+        setBranchNetworks(list)
+        if (list[0]) setSelectedBranchId(list[0].branchId)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [profile.role])
+
   if (profile.role !== 'it_dev') {
     return (
       <div className="mx-auto max-w-xl rounded-3xl border border-rose-500/30 bg-[#121216]/90 p-8 text-center backdrop-blur-xl">
@@ -37,18 +69,29 @@ export default function ItWifiSettings() {
     )
   }
 
-  const handleDetectCurrentIp = () => {
-    // Di backend nanti tombol ini mengirim req.ip langsung atau mengambil GET /api/it/my-ip
-    setIpAddress('103.145.22.99')
-    if (!label.trim()) {
-      const target = branchNetworks.find(
-        (b) => b.branchId === Number(selectedBranchId)
-      )
-      setLabel(`WiFi Kantor ${target?.name || ''} (Detected)`)
+  const handleDetectCurrentIp = async () => {
+    try {
+      const { data } = await api.get('/it/my-ip')
+      setIpAddress(data?.detectedIp || '')
+      if (!label.trim()) {
+        const target = branchNetworks.find(
+          (b) => b.branchId === Number(selectedBranchId)
+        )
+        setLabel(`WiFi Kantor ${target?.name || ''} (Detected)`)
+      }
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Deteksi IP',
+        text: err.response?.data?.message || 'Tidak dapat mendeteksi IP saat ini.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
     }
   }
 
-  const handleAddNetwork = (e) => {
+  const handleAddNetwork = async (e) => {
     e.preventDefault()
     if (!label.trim() || !ipAddress.trim()) {
       Swal.fire({
@@ -62,37 +105,38 @@ export default function ItWifiSettings() {
       return
     }
 
-    setBranchNetworks((prev) =>
-      prev.map((branch) =>
-        branch.branchId === Number(selectedBranchId)
-          ? {
-              ...branch,
-              networks: [
-                ...branch.networks,
-                {
-                  id: Date.now(),
-                  label: label.trim(),
-                  ipAddress: ipAddress.trim(),
-                  isActive: true,
-                },
-              ],
-            }
-          : branch
-      )
-    )
-    setLabel('')
-    setIpAddress('')
-    Swal.fire({
-      icon: 'success',
-      title: 'IP WiFi Cabang Ditambahkan',
-      text: 'Karyawan WFO di cabang terkait langsung menggunakan IP baru ini.',
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+    setSubmitting(true)
+    try {
+      await api.post(`/it/branches/${selectedBranchId}/networks`, {
+        label: label.trim(),
+        ipAddress: ipAddress.trim(),
+      })
+      setLabel('')
+      setIpAddress('')
+      await Promise.all([loadNetworks(), refreshContext?.()])
+      Swal.fire({
+        icon: 'success',
+        title: 'IP WiFi Cabang Ditambahkan',
+        text: 'Karyawan WFO di cabang terkait langsung menggunakan IP baru ini.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Menyimpan IP WiFi',
+        text: err.response?.data?.message || 'Terjadi kesalahan saat menyimpan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const handleDeleteNetwork = async (branchId, networkId, netLabel) => {
+  const handleDeleteNetwork = async (networkId, netLabel) => {
     const res = await Swal.fire({
       icon: 'warning',
       title: 'Hapus IP WiFi?',
@@ -107,16 +151,19 @@ export default function ItWifiSettings() {
 
     if (!res.isConfirmed) return
 
-    setBranchNetworks((prev) =>
-      prev.map((branch) =>
-        branch.branchId === branchId
-          ? {
-              ...branch,
-              networks: branch.networks.filter((n) => n.id !== networkId),
-            }
-          : branch
-      )
-    )
+    try {
+      await api.delete(`/it/networks/${networkId}`)
+      await Promise.all([loadNetworks(), refreshContext?.()])
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Menghapus IP',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   return (
@@ -131,7 +178,8 @@ export default function ItWifiSettings() {
         </h2>
         <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
           Daftarkan IP publik router/ISP kantor untuk tiap cabang. Daftar IP tersimpan
-          di database sehingga aman tanpa ubah <code className="text-zinc-200">.env</code>.
+          di database sehingga aman tanpa ubah{' '}
+          <code className="text-zinc-200">.env</code>.
         </p>
 
         <form onSubmit={handleAddNetwork} className="mt-5 space-y-4">
@@ -190,7 +238,8 @@ export default function ItWifiSettings() {
 
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-4 py-3 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer"
+            disabled={submitting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-4 py-3 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer disabled:opacity-50"
           >
             <FiPlus size={16} />
             <span>Simpan IP WiFi Cabang</span>
@@ -246,9 +295,7 @@ export default function ItWifiSettings() {
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        handleDeleteNetwork(branch.branchId, net.id, net.label)
-                      }
+                      onClick={() => handleDeleteNetwork(net.id, net.label)}
                       aria-label="Hapus IP"
                       className="shrink-0 rounded-lg p-2 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
                     >
@@ -264,4 +311,3 @@ export default function ItWifiSettings() {
     </div>
   )
 }
-

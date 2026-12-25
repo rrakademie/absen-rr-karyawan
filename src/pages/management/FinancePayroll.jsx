@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import {
   FiAward,
@@ -16,8 +16,9 @@ import {
 import Swal from 'sweetalert2'
 import FileUploadBox from '@/components/ui/FileUploadBox'
 import PayslipPreviewModal from '@/components/ui/PayslipPreviewModal'
-import { MANAGEMENT_PAYROLL_PROFILES } from '@/data/demoData'
 import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
+import { buildProtectedFileUrl } from '@/utils/auth'
+import api from '@/utils/axios'
 import {
   BONUS_STATUS_META,
   calculateBonusClaimTotal,
@@ -27,21 +28,8 @@ import {
   formatRupiah,
 } from '@/utils/currency'
 
-let tempIdSeq = 2000
-const nextTempId = () => {
-  tempIdSeq += 1
-  return tempIdSeq
-}
-
 export default function FinancePayroll() {
-  const {
-    roleConfig,
-    employees,
-    payslips,
-    setPayslips,
-    bonuses,
-    setBonuses,
-  } = useOutletContext()
+  const { roleConfig } = useOutletContext()
 
   const [activeTab, setActiveTab] = useState('payslips') // 'payslips' | 'bonuses'
   const [branchFilter, setBranchFilter] = useState('ALL')
@@ -49,39 +37,21 @@ export default function FinancePayroll() {
   const [bonusStatusFilter, setBonusStatusFilter] = useState('ALL')
   const [previewSlip, setPreviewSlip] = useState(null)
 
-  const allRecipients = [
-    ...employees.map((e) => ({
-      id: e.id,
-      fullName: e.fullName,
-      role: e.role,
-      jobTitle: String(e.role || '').toUpperCase(),
-      branchCode: e.branchCode,
-      branchName: e.branchName,
-    })),
-    ...MANAGEMENT_PAYROLL_PROFILES.map((m) => ({
-      ...m,
-      jobTitle: String(m.position || m.role || '').toUpperCase(),
-    })),
-  ]
+  const [payslips, setPayslips] = useState([])
+  const [allRecipients, setAllRecipients] = useState([])
+  const [bonuses, setBonuses] = useState([])
 
-  const filteredRecipients = allRecipients.filter(
-    (r) =>
-      (branchFilter === 'ALL' || r.branchCode === branchFilter) &&
-      (roleFilter === 'ALL' || r.role === roleFilter)
-  )
-
-  const initialRecipient = allRecipients[0]
   const [slipForm, setSlipForm] = useState({
-    recipientId: String(initialRecipient?.id || 101),
+    recipientId: '',
     period: '2026-12',
     slipDate: formatPeriodToUpperDate('2026-12'),
-    jobTitle: initialRecipient?.jobTitle || 'GURU',
+    jobTitle: 'GURU',
     employmentStatus: 'PEGAWAI KONTRAK',
     branchAddress: 'Jl. Tubagus Ismail No. 40, Gd. Non Stop Lt. 3',
     baseSalary: '4500000',
     housingTransportAllowance: '650000',
     bpjsAllowance: '350000',
-    isBonusNull: true, // Bonus terpisah dari slip gaji, default null
+    isBonusNull: true,
     manualBonusOverride: '',
     deductionIzin: '0',
     financeSignerName: 'Irene Ardianti',
@@ -90,12 +60,77 @@ export default function FinancePayroll() {
   })
 
   const [financeBonusForm, setFinanceBonusForm] = useState({
-    recipientId: String(initialRecipient?.id || 101),
+    recipientId: '',
     period: '2026-12',
     title: '',
     amount: '',
     note: '',
   })
+
+  const reloadPayroll = useCallback(async () => {
+    try {
+      const { data } = await api.get('/finance/payroll')
+      setPayslips(data?.payslips || [])
+      const recs = data?.recipients || []
+      setAllRecipients(recs)
+      setBonuses(data?.bonuses || [])
+
+      if (recs.length > 0) {
+        setSlipForm((prev) =>
+          prev.recipientId
+            ? prev
+            : {
+                ...prev,
+                recipientId: String(recs[0].id),
+                jobTitle: recs[0].jobTitle || 'KARYAWAN',
+                employmentStatus: recs[0].employmentStatus || 'PEGAWAI KONTRAK',
+                branchAddress: recs[0].branchAddress || prev.branchAddress,
+              }
+        )
+        setFinanceBonusForm((prev) =>
+          prev.recipientId ? prev : { ...prev, recipientId: String(recs[0].id) }
+        )
+      }
+    } catch {
+      // Handled by interceptor
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!roleConfig.canManagePayroll) return
+    let active = true
+    api
+      .get('/finance/payroll')
+      .then(({ data }) => {
+        if (!active) return
+        setPayslips(data?.payslips || [])
+        const recs = data?.recipients || []
+        setAllRecipients(recs)
+        setBonuses(data?.bonuses || [])
+
+        if (recs.length > 0) {
+          setSlipForm((prev) => ({
+            ...prev,
+            recipientId: prev.recipientId || String(recs[0].id),
+            jobTitle: prev.recipientId ? prev.jobTitle : recs[0].jobTitle || 'KARYAWAN',
+            employmentStatus: prev.recipientId
+              ? prev.employmentStatus
+              : recs[0].employmentStatus || 'PEGAWAI KONTRAK',
+            branchAddress: prev.recipientId
+              ? prev.branchAddress
+              : recs[0].branchAddress || prev.branchAddress,
+          }))
+          setFinanceBonusForm((prev) => ({
+            ...prev,
+            recipientId: prev.recipientId || String(recs[0].id),
+          }))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [roleConfig.canManagePayroll])
 
   if (!roleConfig.canManagePayroll) {
     return (
@@ -113,6 +148,12 @@ export default function FinancePayroll() {
       </div>
     )
   }
+
+  const filteredRecipients = allRecipients.filter(
+    (r) =>
+      (branchFilter === 'ALL' || r.branchCode === branchFilter) &&
+      (roleFilter === 'ALL' || r.role === roleFilter)
+  )
 
   const selectedRecipient = allRecipients.find(
     (r) => r.id === Number(slipForm.recipientId)
@@ -154,37 +195,69 @@ export default function FinancePayroll() {
   const { totalIncome, takeHomePay: previewNet, terbilang: previewTerbilang } =
     calculatePayslipTotals(draftSlipPayload)
 
-  const handleSendPayslip = (e) => {
+  const handleSendPayslip = async (e) => {
     e.preventDefault()
     if (!selectedRecipient) return
 
-    const newSlip = {
-      ...draftSlipPayload,
-      id: nextTempId(),
-      status: 'sent',
-      sentAt: new Date().toISOString().slice(0, 10),
+    try {
+      const formData = new FormData()
+      formData.append('recipientId', String(selectedRecipient.id))
+      formData.append('period', slipForm.period)
+      formData.append('slipDate', draftSlipPayload.slipDate)
+      formData.append('jobTitle', draftSlipPayload.jobTitle)
+      formData.append('employmentStatus', draftSlipPayload.employmentStatus)
+      formData.append('branchAddress', draftSlipPayload.branchAddress)
+      formData.append('baseSalary', String(draftSlipPayload.baseSalary))
+      formData.append(
+        'housingTransportAllowance',
+        String(draftSlipPayload.housingTransportAllowance)
+      )
+      formData.append('bpjsAllowance', String(draftSlipPayload.bpjsAllowance))
+      formData.append(
+        'bonusAmount',
+        draftSlipPayload.bonusAmount === null
+          ? 'null'
+          : String(draftSlipPayload.bonusAmount)
+      )
+      formData.append('deductionIzin', String(draftSlipPayload.deductionIzin))
+      formData.append('financeSignerName', draftSlipPayload.financeSignerName)
+      formData.append('note', draftSlipPayload.note)
+      if (slipForm.files[0]) {
+        formData.append('files', slipForm.files[0])
+      }
+
+      await api.post('/finance/payslips', formData)
+      await reloadPayroll()
+
+      setSlipForm((prev) => ({
+        ...prev,
+        manualBonusOverride: '',
+        isBonusNull: true,
+        note: '',
+        files: [],
+      }))
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Slip Gaji Dikirim',
+        text: `Slip gaji ${selectedRecipient.fullName} tanggal ${draftSlipPayload.slipDate} sebesar ${formatRupiah(previewNet)} berhasil disimpan & dikirim.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengirim Slip Gaji',
+        text: err.response?.data?.message || 'Terjadi kesalahan saat menyimpan slip.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
     }
-
-    setPayslips((prev) => [newSlip, ...prev])
-    setSlipForm((prev) => ({
-      ...prev,
-      manualBonusOverride: '',
-      isBonusNull: true,
-      note: '',
-      files: [],
-    }))
-
-    Swal.fire({
-      icon: 'success',
-      title: 'Slip Gaji Dikirim',
-      text: `Slip gaji ${selectedRecipient.fullName} tanggal ${newSlip.slipDate} sebesar ${formatRupiah(previewNet)} berhasil dikirim (terpisah dari klaim bonus).`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
   }
 
-  const handleAddBonusFromFinance = (e) => {
+  const handleAddBonusFromFinance = async (e) => {
     e.preventDefault()
     const amount = Number(financeBonusForm.amount)
     const target = allRecipients.find(
@@ -202,40 +275,33 @@ export default function FinancePayroll() {
       return
     }
 
-    setBonuses((prev) => [
-      {
-        id: nextTempId(),
+    try {
+      await api.post('/finance/bonuses', {
         recipientId: target.id,
-        recipientName: target.fullName,
-        recipientRole: target.role,
-        branchCode: target.branchCode,
-        branchName: target.branchName,
         period: financeBonusForm.period,
-        items: [
-          {
-            id: nextTempId(),
-            title: financeBonusForm.title.trim(),
-            amount,
-          },
-        ],
+        items: [{ title: financeBonusForm.title.trim(), amount }],
         note: financeBonusForm.note.trim(),
-        submittedByRole: 'finance',
-        status: 'approved',
-        headNote: '',
-        financeNote: 'Ditambahkan langsung & dikirim Finance',
-        updatedAt: new Date().toISOString().slice(0, 10),
-      },
-      ...prev,
-    ])
-    setFinanceBonusForm((prev) => ({ ...prev, title: '', amount: '', note: '' }))
-    Swal.fire({
-      icon: 'success',
-      title: 'Bonus Dikirim ke Penerima',
-      text: `Bonus ${formatRupiah(amount)} untuk ${target.fullName} berhasil ditambahkan dan tampil di akun penerima.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+      })
+      await reloadPayroll()
+      setFinanceBonusForm((prev) => ({ ...prev, title: '', amount: '', note: '' }))
+      Swal.fire({
+        icon: 'success',
+        title: 'Bonus Dikirim ke Penerima',
+        text: `Bonus ${formatRupiah(amount)} untuk ${target.fullName} berhasil ditambahkan.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Tambah Bonus',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   const handleEditBonusItems = async (bonus) => {
@@ -285,7 +351,7 @@ export default function FinancePayroll() {
           const val = Number(
             document.getElementById(`swal-item-amt-${idx}`).value
           )
-          return { ...item, amount: val }
+          return { id: item.id, title: item.title, amount: val }
         })
         if (updatedItems.some((i) => Number.isNaN(i.amount) || i.amount <= 0)) {
           Swal.showValidationMessage('Semua nominal item harus > 0')
@@ -300,21 +366,25 @@ export default function FinancePayroll() {
 
     if (!isConfirmed || !formValues) return
 
-    setBonuses((prev) =>
-      prev.map((entry) =>
-        entry.id === bonus.id
-          ? {
-              ...entry,
-              items: formValues.updatedItems,
-              financeNote: formValues.financeNote,
-              updatedAt: new Date().toISOString().slice(0, 10),
-            }
-          : entry
-      )
-    )
+    try {
+      await api.put(`/finance/bonuses/${bonus.id}`, {
+        items: formValues.updatedItems,
+        financeNote: formValues.financeNote,
+      })
+      await reloadPayroll()
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Edit Bonus',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
-  const handleReturnApprovedBonus = (bonus) => {
+  const handleReturnApprovedBonus = async (bonus) => {
     const { hasNominal, total } = calculateBonusClaimTotal(bonus)
     if (!hasNominal || total <= 0) {
       Swal.fire({
@@ -328,53 +398,49 @@ export default function FinancePayroll() {
       return
     }
 
-    setBonuses((prev) =>
-      prev.map((b) =>
-        b.id === bonus.id
-          ? {
-              ...b,
-              status: 'approved',
-              financeNote:
-                b.financeNote ||
-                'Disetujui Finance & dikembalikan ke karyawan penerima',
-              updatedAt: new Date().toISOString().slice(0, 10),
-            }
-          : b
-      )
-    )
-
-    Swal.fire({
-      icon: 'success',
-      title: 'Bonus Dikirim Balik ke Penerima',
-      text: `Bonus ${bonus.recipientName} sebesar ${formatRupiah(total)} kini tampil dengan nominal final di akun ${bonus.recipientRole}.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+    try {
+      await api.patch(`/finance/bonuses/${bonus.id}/approve`)
+      await reloadPayroll()
+      Swal.fire({
+        icon: 'success',
+        title: 'Bonus Dikirim Balik ke Penerima',
+        text: `Bonus ${bonus.recipientName} sebesar ${formatRupiah(total)} kini tampil di akun ${bonus.recipientRole}.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Menyetujui Bonus',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
-  const handleRejectBonus = (bonusId) => {
-    setBonuses((prev) =>
-      prev.map((b) =>
-        b.id === bonusId
-          ? {
-              ...b,
-              status: 'rejected',
-              financeNote: 'Ditolak oleh Finance',
-              updatedAt: new Date().toISOString().slice(0, 10),
-            }
-          : b
-      )
-    )
+  const handleRejectBonus = async (bonusId) => {
+    try {
+      await api.patch(`/finance/bonuses/${bonusId}/reject`)
+      await reloadPayroll()
+    } catch {
+      // Handled by interceptor
+    }
   }
 
-  const handleDeleteBonus = (bonusId) => {
-    setBonuses((prev) => prev.filter((b) => b.id !== bonusId))
+  const handleDeleteBonus = async (bonusId) => {
+    try {
+      await api.delete(`/finance/bonuses/${bonusId}`)
+      await reloadPayroll()
+    } catch {
+      // Handled by interceptor
+    }
   }
 
   return (
     <div className="space-y-6">
-      {/* Header Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 backdrop-blur-xl">
         <div className="flex flex-wrap gap-2">
           <button
@@ -436,7 +502,7 @@ export default function FinancePayroll() {
         </div>
       </div>
 
-      {/* TAB 1: SLIP GAJI (TERPISAH DARI KLAIM BONUS) */}
+      {/* TAB 1: SLIP GAJI */}
       {activeTab === 'payslips' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
@@ -471,6 +537,9 @@ export default function FinancePayroll() {
                     ...prev,
                     recipientId: e.target.value,
                     jobTitle: nextTarget?.jobTitle || prev.jobTitle,
+                    employmentStatus:
+                      nextTarget?.employmentStatus || prev.employmentStatus,
+                    branchAddress: nextTarget?.branchAddress || prev.branchAddress,
                   }))
                 }}
                 className="w-full rounded-xl border border-white/10 bg-[#18181d] px-3 py-2.5 text-base sm:text-xs text-white outline-none focus:border-[#c9a96e]/70"
@@ -668,7 +737,6 @@ export default function FinancePayroll() {
               </div>
             </div>
 
-            {/* Bonus Opsional Nullable (terpisah dari klaim bonus) */}
             <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-medium text-zinc-200">
@@ -878,10 +946,15 @@ export default function FinancePayroll() {
                     </div>
 
                     {slip.attachmentName && (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+                      <a
+                        href={buildProtectedFileUrl('payslip', slip.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300 hover:text-[#e3c998]"
+                      >
                         <FiFileText size={12} className="text-[#c9a96e]" />
                         Lampiran: {slip.attachmentName}
-                      </span>
+                      </a>
                     )}
                   </div>
                 )
@@ -890,7 +963,7 @@ export default function FinancePayroll() {
         </div>
       )}
 
-      {/* TAB 2: KELOLA KLAIM BONUS DIVISI (DARI KARYAWAN -> KADIV -> FINANCE -> BALIK KE KARYAWAN) */}
+      {/* TAB 2: KELOLA BONUS DIVISI */}
       {activeTab === 'bonuses' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
@@ -1011,7 +1084,6 @@ export default function FinancePayroll() {
             </button>
           </form>
 
-          {/* Daftar Klaim Bonus Divisi */}
           <section className="lg:col-span-7 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 font-serif text-2xl font-semibold text-white">
@@ -1062,7 +1134,10 @@ export default function FinancePayroll() {
                           <span className="font-mono text-zinc-200">
                             {b.period}
                           </span>{' '}
-                          · Diajukan oleh <strong className="text-zinc-200">{b.submittedByRole}</strong>
+                          · Diajukan oleh{' '}
+                          <strong className="text-zinc-200">
+                            {b.submittedByRole}
+                          </strong>
                         </p>
                       </div>
 

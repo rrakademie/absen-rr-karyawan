@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import {
   FiCalendar,
   FiCheckCircle,
@@ -10,19 +11,24 @@ import {
 } from 'react-icons/fi'
 import Swal from 'sweetalert2'
 import FileUploadBox from '@/components/ui/FileUploadBox'
+import PaginationControls from '@/components/ui/PaginationControls'
 import RichTextEditor from '@/components/ui/RichTextEditor'
+import { usePagination } from '@/hooks/usePagination'
+import { buildProtectedFileUrl } from '@/utils/auth'
 import { isRichTextEmpty, sanitizeHtml } from '@/utils/sanitizeHtml'
 
 const ANNUAL_LIMIT = 10
-const MONTHLY_LIMIT = 5
 
 export default function LeaveRequestManager({
   todayIso,
   approverLabel = 'atasan',
-  initialRequests = [],
+  requests = [],
+  quota = {},
+  onSubmitLeave,
 }) {
+  const { refreshContext } = useOutletContext() || {}
   const [activeTab, setActiveTab] = useState('cuti') // 'cuti' | 'sakit' | 'izin'
-  const [requests, setRequests] = useState(initialRequests)
+  const [submitting, setSubmitting] = useState(false)
 
   // Form Sakit
   const [sakitDateInput, setSakitDateInput] = useState(todayIso)
@@ -43,24 +49,20 @@ export default function LeaveRequestManager({
   const [cutiReason, setCutiReason] = useState('')
   const [cutiFiles, setCutiFiles] = useState([])
 
-  const activeYear = todayIso.slice(0, 4)
-  const activeMonth = todayIso.slice(0, 7)
+  const remainingAnnual = quota.remainingAnnual ?? ANNUAL_LIMIT
+  const effectiveMonthlyMax = quota.effectiveMonthlyMax ?? 5
+  const canRequestCuti = quota.canRequestCuti ?? effectiveMonthlyMax >= 2
 
-  const allBookedCutiDates = requests
-    .filter((r) => r.type === 'cuti' && r.status !== 'rejected')
-    .flatMap((r) => r.dates)
-
-  const usedThisYear = allBookedCutiDates.filter((d) =>
-    d.startsWith(activeYear)
-  ).length
-  const usedThisMonth = allBookedCutiDates.filter((d) =>
-    d.startsWith(activeMonth)
-  ).length
-
-  const remainingAnnual = Math.max(0, ANNUAL_LIMIT - usedThisYear)
-  const remainingMonthlyRaw = Math.max(0, MONTHLY_LIMIT - usedThisMonth)
-  const effectiveMonthlyMax = Math.min(remainingMonthlyRaw, remainingAnnual)
-  const canRequestCuti = effectiveMonthlyMax >= 2
+  const {
+    currentPage,
+    totalPages,
+    totalItems,
+    pageSize,
+    startIndex,
+    paginatedItems,
+    setPage,
+    resetPage,
+  } = usePagination(requests, 5)
 
   const addDateToList = (dateStr, list, setList) => {
     if (!dateStr || list.includes(dateStr)) return
@@ -71,7 +73,7 @@ export default function LeaveRequestManager({
     setList(list.filter((d) => d !== dateStr))
   }
 
-  const handleSubmitSakit = (e) => {
+  const handleSubmitSakit = async (e) => {
     e.preventDefault()
     if (sakitDates.length === 0) {
       Swal.fire({
@@ -96,31 +98,41 @@ export default function LeaveRequestManager({
       return
     }
 
-    setRequests((prev) => [
-      {
-        id: Date.now(),
-        type: 'sakit',
+    setSubmitting(true)
+    try {
+      await onSubmitLeave({
+        leaveType: 'sakit',
         dates: sakitDates,
         reasonHtml: sakitReason,
-        files: sakitFiles.map((f) => f.name),
-        status: 'recorded',
-        note: 'Langsung tercatat otomatis (tanpa approval)',
-      },
-      ...prev,
-    ])
-    setSakitReason('')
-    setSakitFiles([])
-    Swal.fire({
-      icon: 'success',
-      title: 'Pengajuan Sakit Tercatat',
-      text: 'Status sakit dan surat dokter langsung tersimpan untuk dipantau atasan.',
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+        files: sakitFiles,
+      })
+      setSakitReason('')
+      setSakitFiles([])
+      resetPage()
+      await refreshContext?.()
+      Swal.fire({
+        icon: 'success',
+        title: 'Pengajuan Sakit Tercatat',
+        text: 'Status sakit dan surat dokter langsung tersimpan untuk dipantau atasan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengirim',
+        text: err.response?.data?.message || 'Gagal mengirim pengajuan sakit.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const handleSubmitIzin = (e) => {
+  const handleSubmitIzin = async (e) => {
     e.preventDefault()
     if (izinDates.length === 0) {
       Swal.fire({
@@ -145,31 +157,41 @@ export default function LeaveRequestManager({
       return
     }
 
-    setRequests((prev) => [
-      {
-        id: Date.now(),
-        type: 'izin',
+    setSubmitting(true)
+    try {
+      await onSubmitLeave({
+        leaveType: 'izin',
         dates: izinDates,
         reasonHtml: izinReason,
-        files: izinFiles.map((f) => f.name),
-        status: 'recorded',
-        note: 'Langsung tercatat otomatis (tanpa approval)',
-      },
-      ...prev,
-    ])
-    setIzinReason('')
-    setIzinFiles([])
-    Swal.fire({
-      icon: 'success',
-      title: 'Pengajuan Izin Tercatat',
-      text: 'Status izin langsung tersimpan tanpa perlu approval.',
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+        files: izinFiles,
+      })
+      setIzinReason('')
+      setIzinFiles([])
+      resetPage()
+      await refreshContext?.()
+      Swal.fire({
+        icon: 'success',
+        title: 'Pengajuan Izin Tercatat',
+        text: 'Status izin langsung tersimpan tanpa perlu approval.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengirim',
+        text: err.response?.data?.message || 'Gagal mengirim pengajuan izin.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const handleSubmitCuti = (e) => {
+  const handleSubmitCuti = async (e) => {
     e.preventDefault()
     if (!canRequestCuti) {
       Swal.fire({
@@ -230,34 +252,43 @@ export default function LeaveRequestManager({
       return
     }
 
-    setRequests((prev) => [
-      {
-        id: Date.now(),
-        type: 'cuti',
+    setSubmitting(true)
+    try {
+      await onSubmitLeave({
+        leaveType: 'cuti',
         dates: cutiDates,
         reasonHtml: cutiReason,
-        files: cutiFiles.map((f) => f.name),
-        status: 'pending',
-        note: `Menunggu persetujuan ${approverLabel}`,
-      },
-      ...prev,
-    ])
-    setCutiDates([])
-    setCutiReason('')
-    setCutiFiles([])
-    Swal.fire({
-      icon: 'success',
-      title: 'Pengajuan Cuti Terkirim',
-      text: `Pengajuan cuti masuk ke antrean approval ${approverLabel}.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+        files: cutiFiles,
+      })
+      setCutiDates([])
+      setCutiReason('')
+      setCutiFiles([])
+      resetPage()
+      await refreshContext?.()
+      Swal.fire({
+        icon: 'success',
+        title: 'Pengajuan Cuti Terkirim',
+        text: `Pengajuan cuti masuk ke antrean approval ${approverLabel}.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengirim Cuti',
+        text: err.response?.data?.message || 'Gagal mengirim pengajuan cuti.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
     <div className="space-y-6">
-      {/* Banner Info Bebas WiFi */}
       <div className="flex items-start gap-3 rounded-2xl border border-[#c9a96e]/25 bg-[#c9a96e]/[0.07] px-4 py-3.5 text-xs text-zinc-200">
         <FiInfo className="mt-0.5 shrink-0 text-[#e3c998]" size={16} />
         <p className="leading-relaxed">
@@ -268,7 +299,6 @@ export default function LeaveRequestManager({
         </p>
       </div>
 
-      {/* Tabs + Konten */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="lg:col-span-7 rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-5 sm:p-7 backdrop-blur-xl">
           <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-1.5">
@@ -292,7 +322,6 @@ export default function LeaveRequestManager({
             ))}
           </div>
 
-          {/* FORM CUTI */}
           {activeTab === 'cuti' && (
             <form onSubmit={handleSubmitCuti} className="mt-6 space-y-5">
               <div className="grid grid-cols-2 gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
@@ -318,19 +347,20 @@ export default function LeaveRequestManager({
                     </span>
                   </p>
                 </div>
-                <p className="col-span-2 border-t border-white/[0.06] pt-2.5 text-[11px] text-zinc-400">
-                  Minimal <strong>2 tanggal</strong> per pengajuan (boleh berderet atau
-                  loncat-loncat). Jika sisa bulan ini tinggal 1 hari, pengajuan tidak
-                  dapat dilakukan.
-                </p>
               </div>
 
+              {!canRequestCuti && (
+                <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
+                  Pengajuan cuti ditutup sementara karena sisa kuota bulan ini &lt; 2
+                  hari.
+                </div>
+              )}
+
               <div>
-                <label className="mb-2 block text-xs font-medium text-zinc-300">
-                  Pilih Tanggal Cuti ({cutiDates.length} dipilih · min 2, maks{' '}
-                  {effectiveMonthlyMax})
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Pilih Tanggal Cuti (Min. 2 hari, boleh berderet/loncat)
                 </label>
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex gap-2">
                   <input
                     type="date"
                     value={cutiDateInput}
@@ -342,15 +372,14 @@ export default function LeaveRequestManager({
                     onClick={() =>
                       addDateToList(cutiDateInput, cutiDates, setCutiDates)
                     }
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#c9a96e]/40 bg-[#c9a96e]/15 px-4 py-2.5 text-xs font-semibold text-[#e3c998] transition hover:bg-[#c9a96e]/25 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#c9a96e]/40 bg-[#c9a96e]/10 px-4 py-2.5 text-xs font-semibold text-[#e3c998] hover:bg-[#c9a96e]/20 cursor-pointer"
                   >
-                    <FiPlus size={15} />
-                    Tambah Tanggal
+                    <FiPlus size={14} /> Tambah
                   </button>
                 </div>
 
                 {cutiDates.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2.5 flex flex-wrap gap-2">
                     {cutiDates.map((d) => (
                       <span
                         key={d}
@@ -362,7 +391,7 @@ export default function LeaveRequestManager({
                           onClick={() =>
                             removeDateFromList(d, cutiDates, setCutiDates)
                           }
-                          className="text-zinc-300 hover:text-rose-300 cursor-pointer"
+                          className="text-zinc-400 hover:text-rose-300 cursor-pointer"
                         >
                           <FiX size={13} />
                         </button>
@@ -373,18 +402,18 @@ export default function LeaveRequestManager({
               </div>
 
               <div>
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-zinc-300">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-zinc-300">
                     Alasan Cuti <span className="text-rose-400">* Pilih Salah Satu</span>
-                  </span>
-                  <div className="flex overflow-hidden rounded-lg border border-white/10 bg-white/[0.03]">
+                  </label>
+                  <div className="flex rounded-lg border border-white/10 bg-white/[0.03] p-0.5 text-[11px]">
                     <button
                       type="button"
                       onClick={() => setCutiReasonMode('text')}
-                      className={`px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
                         cutiReasonMode === 'text'
                           ? 'bg-[#c9a96e] text-[#0a0a0c]'
-                          : 'text-zinc-400 hover:text-zinc-200'
+                          : 'text-zinc-400'
                       }`}
                     >
                       Kolom Teks
@@ -392,13 +421,13 @@ export default function LeaveRequestManager({
                     <button
                       type="button"
                       onClick={() => setCutiReasonMode('file')}
-                      className={`px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
                         cutiReasonMode === 'file'
                           ? 'bg-[#c9a96e] text-[#0a0a0c]'
-                          : 'text-zinc-400 hover:text-zinc-200'
+                          : 'text-zinc-400'
                       }`}
                     >
-                      Upload PDF / Gambar
+                      Upload File
                     </button>
                   </div>
                 </div>
@@ -407,11 +436,11 @@ export default function LeaveRequestManager({
                   <RichTextEditor
                     value={cutiReason}
                     onChange={setCutiReason}
-                    placeholder="Tuliskan alasan pengajuan cuti Anda..."
+                    placeholder="Jelaskan keperluan cuti Anda..."
                   />
                 ) : (
                   <FileUploadBox
-                    label="Upload Surat / Bukti Alasan Cuti"
+                    label="Surat / Bukti Cuti (PDF, PNG, JPG)"
                     required
                     maxMb={3}
                     files={cutiFiles}
@@ -422,23 +451,22 @@ export default function LeaveRequestManager({
 
               <button
                 type="submit"
-                disabled={!canRequestCuti}
+                disabled={submitting || !canRequestCuti}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-3.5 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
               >
                 <FiSend size={16} />
-                <span>Ajukan Cuti (Perlu Approval)</span>
+                <span>Ajukan Cuti ke {approverLabel}</span>
               </button>
             </form>
           )}
 
-          {/* FORM SAKIT */}
           {activeTab === 'sakit' && (
             <form onSubmit={handleSubmitSakit} className="mt-6 space-y-5">
               <div>
-                <label className="mb-2 block text-xs font-medium text-zinc-300">
-                  Tanggal Sakit ({sakitDates.length} dipilih)
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Tanggal Sakit
                 </label>
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex gap-2">
                   <input
                     type="date"
                     value={sakitDateInput}
@@ -450,18 +478,17 @@ export default function LeaveRequestManager({
                     onClick={() =>
                       addDateToList(sakitDateInput, sakitDates, setSakitDates)
                     }
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#c9a96e]/40 bg-[#c9a96e]/15 px-4 py-2.5 text-xs font-semibold text-[#e3c998] transition hover:bg-[#c9a96e]/25 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#c9a96e]/40 bg-[#c9a96e]/10 px-4 py-2.5 text-xs font-semibold text-[#e3c998] cursor-pointer"
                   >
-                    <FiPlus size={15} />
-                    Tambah Tanggal
+                    <FiPlus size={14} /> Tambah
                   </button>
                 </div>
                 {sakitDates.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2.5 flex flex-wrap gap-2">
                     {sakitDates.map((d) => (
                       <span
                         key={d}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 font-mono text-xs text-zinc-200"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-mono text-xs text-sky-300"
                       >
                         {d}
                         <button
@@ -485,39 +512,37 @@ export default function LeaveRequestManager({
                 maxMb={3}
                 files={sakitFiles}
                 onChange={setSakitFiles}
-                helperText="Wajib minimal 1 file surat dokter · PDF, PNG, JPG (maks 3 MB/file)"
               />
 
               <div>
-                <label className="mb-2 block text-xs font-medium text-zinc-300">
-                  Keterangan Tambahan{' '}
-                  <span className="text-zinc-500">(Opsional)</span>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Keterangan Tambahan <span className="text-zinc-500">(Opsional)</span>
                 </label>
                 <RichTextEditor
                   value={sakitReason}
                   onChange={setSakitReason}
-                  placeholder="Keluhan atau catatan istirahat..."
+                  placeholder="Catatan tambahan (opsional)..."
                 />
               </div>
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-3.5 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer"
+                disabled={submitting}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-3.5 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer disabled:opacity-50"
               >
                 <FiCheckCircle size={16} />
-                <span>Simpan Data Sakit (Langsung Tercatat)</span>
+                <span>Catat Sakit (Langsung Tercatat)</span>
               </button>
             </form>
           )}
 
-          {/* FORM IZIN */}
           {activeTab === 'izin' && (
             <form onSubmit={handleSubmitIzin} className="mt-6 space-y-5">
               <div>
-                <label className="mb-2 block text-xs font-medium text-zinc-300">
-                  Tanggal Izin ({izinDates.length} dipilih)
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Tanggal Izin
                 </label>
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex gap-2">
                   <input
                     type="date"
                     value={izinDateInput}
@@ -529,18 +554,17 @@ export default function LeaveRequestManager({
                     onClick={() =>
                       addDateToList(izinDateInput, izinDates, setIzinDates)
                     }
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#c9a96e]/40 bg-[#c9a96e]/15 px-4 py-2.5 text-xs font-semibold text-[#e3c998] transition hover:bg-[#c9a96e]/25 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#c9a96e]/40 bg-[#c9a96e]/10 px-4 py-2.5 text-xs font-semibold text-[#e3c998] cursor-pointer"
                   >
-                    <FiPlus size={15} />
-                    Tambah Tanggal
+                    <FiPlus size={14} /> Tambah
                   </button>
                 </div>
                 {izinDates.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2.5 flex flex-wrap gap-2">
                     {izinDates.map((d) => (
                       <span
                         key={d}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 font-mono text-xs text-zinc-200"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-mono text-xs text-sky-300"
                       >
                         {d}
                         <button
@@ -559,18 +583,18 @@ export default function LeaveRequestManager({
               </div>
 
               <div>
-                <label className="mb-2 block text-xs font-medium text-zinc-300">
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                   Alasan Izin <span className="text-rose-400">* Wajib</span>
                 </label>
                 <RichTextEditor
                   value={izinReason}
                   onChange={setIzinReason}
-                  placeholder="Tuliskan alasan izin Anda secara jelas..."
+                  placeholder="Tuliskan alasan izin Anda..."
                 />
               </div>
 
               <FileUploadBox
-                label="Upload Lampiran Pendukung"
+                label="Lampiran Pendukung (Opsional)"
                 required={false}
                 maxMb={3}
                 files={izinFiles}
@@ -579,89 +603,115 @@ export default function LeaveRequestManager({
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-3.5 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer"
+                disabled={submitting}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-3.5 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer disabled:opacity-50"
               >
                 <FiCheckCircle size={16} />
-                <span>Simpan Data Izin (Langsung Tercatat)</span>
+                <span>Catat Izin (Langsung Tercatat)</span>
               </button>
             </form>
           )}
         </section>
 
-        {/* Daftar Pengajuan Terakhir */}
-        <aside className="lg:col-span-5 rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-5 sm:p-6 backdrop-blur-xl">
-          <div className="flex items-center justify-between gap-2">
+        <aside className="lg:col-span-5 space-y-4">
+          <div className="rounded-3xl border border-white/[0.09] bg-[#121216]/90 p-5 sm:p-6 backdrop-blur-xl space-y-3">
             <h3 className="font-serif text-2xl font-semibold text-white">
-              Riwayat Pengajuan
+              Riwayat Pengajuan Saya
             </h3>
-            <span className="rounded-full bg-white/[0.05] px-2.5 py-1 text-[11px] text-zinc-400">
-              {requests.length} entri
-            </span>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {requests.map((req) => (
-              <div
-                key={req.id}
-                className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 space-y-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#e3c998]">
-                    <FiCalendar size={13} />
-                    {req.type} ({req.dates.length} hari)
-                  </span>
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-                      req.status === 'approved' || req.status === 'recorded'
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                        : req.status === 'rejected'
-                          ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                          : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                    }`}
-                  >
-                    {req.status}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {req.dates.map((d) => (
-                    <span
-                      key={d}
-                      className="rounded-md bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-300"
-                    >
-                      {d}
+            {paginatedItems.length === 0 ? (
+              <p className="text-xs text-zinc-400">
+                Belum ada riwayat pengajuan sakit, izin, atau cuti.
+              </p>
+            ) : (
+              paginatedItems.map((req) => (
+                <div
+                  key={req.id}
+                  className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#e3c998]">
+                      {req.type}
                     </span>
-                  ))}
-                </div>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        req.status === 'approved' || req.status === 'recorded'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          : req.status === 'rejected'
+                            ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                            : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                      }`}
+                    >
+                      {req.status}
+                    </span>
+                  </div>
 
-                {req.reasonHtml && (
-                  <div
-                    className="text-xs text-zinc-300 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(req.reasonHtml) }}
-                  />
-                )}
-
-                {req.files.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
-                    {req.files.map((fname, idx) => (
+                    {req.dates.map((d) => (
                       <span
-                        key={idx}
-                        className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[11px] text-zinc-400"
+                        key={d}
+                        className="inline-flex items-center gap-1 rounded bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-200"
                       >
-                        <FiFileText size={11} className="text-[#c9a96e]" />
-                        {fname}
+                        <FiCalendar size={10} className="text-[#c9a96e]" />
+                        {d}
                       </span>
                     ))}
                   </div>
-                )}
 
-                <p className="text-[11px] text-zinc-500">{req.note}</p>
-              </div>
-            ))}
+                  {req.reasonHtml && (
+                    <div
+                      className="rounded-xl bg-black/25 p-2.5 text-xs text-zinc-300"
+                      dangerouslySetInnerHTML={{
+                        __html: sanitizeHtml(req.reasonHtml),
+                      }}
+                    />
+                  )}
+
+                  {Array.isArray(req.files) && req.files.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {req.files.map((f, idx) =>
+                        typeof f === 'string' ? (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[11px] text-zinc-300"
+                          >
+                            <FiFileText size={11} className="text-[#c9a96e]" />
+                            {f}
+                          </span>
+                        ) : (
+                          <a
+                            key={f.id}
+                            href={buildProtectedFileUrl('leave', f.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[11px] text-zinc-200 hover:border-[#c9a96e]/50"
+                          >
+                            <FiFileText size={11} className="text-[#c9a96e]" />
+                            {f.name}
+                          </a>
+                        )
+                      )}
+                    </div>
+                  )}
+
+                  {req.note && (
+                    <p className="text-[11px] text-zinc-400">Catatan: {req.note}</p>
+                  )}
+                </div>
+              ))
+            )}
           </div>
+
+          <PaginationControls
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            startIndex={startIndex}
+            onPageChange={setPage}
+            itemLabel="pengajuan"
+          />
         </aside>
       </div>
     </div>
   )
 }
-

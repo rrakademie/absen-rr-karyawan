@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FiKey, FiLock, FiMapPin, FiUser } from 'react-icons/fi'
 import Swal from 'sweetalert2'
+import api from '@/utils/axios'
 
 export default function ProfilePasswordSection({
   profile,
@@ -13,8 +14,9 @@ export default function ProfilePasswordSection({
     newPassword: '',
     confirmPassword: '',
   })
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleChangePassword = (e) => {
+  const handleChangePassword = async (e) => {
     e.preventDefault()
     if (!form.currentPassword || !form.newPassword || !form.confirmPassword) {
       Swal.fire({
@@ -50,15 +52,33 @@ export default function ProfilePasswordSection({
       return
     }
 
-    setForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
-    Swal.fire({
-      icon: 'success',
-      title: 'Kata Sandi Diperbarui (Preview)',
-      text: 'Endpoint PUT /api/auth/change-password siap dihubungkan.',
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+    setSubmitting(true)
+    try {
+      const { data } = await api.put('/auth/change-password', {
+        currentPassword: form.currentPassword,
+        newPassword: form.newPassword,
+      })
+      setForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+      Swal.fire({
+        icon: 'success',
+        title: 'Kata Sandi Diperbarui',
+        text: data?.message || 'Kata sandi berhasil diperbarui.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Memperbarui Kata Sandi',
+        text: err.response?.data?.message || 'Terjadi kesalahan saat menyimpan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -160,7 +180,8 @@ export default function ProfilePasswordSection({
 
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-3 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer"
+            disabled={submitting}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-3 text-sm font-semibold text-[#0a0a0c] transition hover:brightness-105 cursor-pointer disabled:opacity-50"
           >
             <FiKey size={16} />
             <span>Simpan Kata Sandi Baru</span>

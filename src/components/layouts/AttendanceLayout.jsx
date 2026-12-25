@@ -1,14 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import AttendanceSidebar from '@/components/layouts/AttendanceSidebar'
 import TopNavbar from '@/components/layouts/TopNavbar'
-import {
-  INITIAL_BONUSES,
-  INITIAL_BRANCH_NETWORKS,
-  INITIAL_PAYSLIPS,
-} from '@/data/demoData'
-import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
-import { useSyncedDemoState } from '@/utils/demoStorage'
+import { ROLE_CONFIG } from '@/data/rolesConfig'
+import { getStoredUser, updateStoredUser } from '@/utils/auth'
+import api from '@/utils/axios'
 import { getZoneLabel } from '@/utils/timezone'
 
 export default function AttendanceLayout({ roleKey }) {
@@ -22,17 +18,41 @@ export default function AttendanceLayout({ roleKey }) {
     () => typeof window !== 'undefined' && window.innerWidth < 1024
   )
 
-  const [branchCode, setBranchCode] = useState(roleConfig.defaultBranch || 'BDG')
-  const [isOfficeWifi, setIsOfficeWifi] = useState(true)
-  const [workMode, setWorkMode] = useState(roleConfig.defaultWorkMode || 'WFO')
-  const [hybridDays, setHybridDays] = useState([2, 4])
-  const [isHybridWfhToday, setIsHybridWfhToday] = useState(true)
-  const [branchNetworks, setBranchNetworks] = useState(INITIAL_BRANCH_NETWORKS)
-  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v4', INITIAL_PAYSLIPS)
-  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v4', INITIAL_BONUSES)
+  const [userState, setUserState] = useState(() => getStoredUser())
+  const [networkState, setNetworkState] = useState({
+    isOfficeWifi: false,
+    effectiveModeToday: roleConfig.defaultWorkMode || 'WFO',
+    workMode: roleConfig.defaultWorkMode || 'WFO',
+    wfhDays: [],
+  })
+  const [leaveQuota, setLeaveQuota] = useState({
+    annualLimit: 10,
+    monthlyLimit: 5,
+    remainingAnnual: 10,
+    effectiveMonthlyMax: 5,
+    canRequestCuti: true,
+  })
 
-  const branch =
-    BRANCH_OPTIONS.find((b) => b.code === branchCode) || BRANCH_OPTIONS[0]
+  const refreshContext = useCallback(async () => {
+    try {
+      const [meRes, netRes] = await Promise.all([
+        api.get('/auth/me'),
+        api.get('/network/status'),
+      ])
+      if (meRes.data?.user) {
+        setUserState(meRes.data.user)
+        updateStoredUser(meRes.data.user)
+      }
+      if (meRes.data?.leaveQuota) {
+        setLeaveQuota(meRes.data.leaveQuota)
+      }
+      if (netRes.data) {
+        setNetworkState(netRes.data)
+      }
+    } catch {
+      // Interceptor handles 401 redirect
+    }
+  }, [])
 
   useEffect(() => {
     const handleResize = () => {
@@ -44,20 +64,68 @@ export default function AttendanceLayout({ roleKey }) {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
+  useEffect(() => {
+    let active = true
+    Promise.all([api.get('/auth/me'), api.get('/network/status')])
+      .then(([meRes, netRes]) => {
+        if (!active) return
+        if (meRes.data?.user) {
+          setUserState(meRes.data.user)
+          updateStoredUser(meRes.data.user)
+        }
+        if (meRes.data?.leaveQuota) {
+          setLeaveQuota(meRes.data.leaveQuota)
+        }
+        if (netRes.data) {
+          setNetworkState(netRes.data)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [roleKey])
+
+  const branch = {
+    code: userState?.branchCode || roleConfig.defaultBranch || 'BDG',
+    name: userState?.branchName || 'Bandung',
+    timezone: userState?.timezone || 'Asia/Jakarta',
+  }
+
   const effectiveWorkMode = roleConfig.isFullWfa
     ? 'WFA'
     : roleConfig.allowWfh
-      ? workMode
+      ? networkState.workMode || userState?.workMode || 'WFO'
       : 'WFO'
 
   const profile = {
-    ...roleConfig.sampleUser,
+    id: userState?.id || roleConfig.sampleUser.id,
+    name: userState?.fullName || roleConfig.sampleUser.name,
+    initial: userState?.initial || roleConfig.sampleUser.initial,
+    email: userState?.email || roleConfig.sampleUser.email,
+    position: userState?.position || roleConfig.sampleUser.position,
     role: roleConfig.key,
     roleLabel: roleConfig.label,
     branchCode: branch.code,
     branchName: branch.name,
     zoneLabel: getZoneLabel(branch.timezone),
     workMode: effectiveWorkMode,
+  }
+
+  const handleUpdateWorkMode = async (nextMode, nextDays) => {
+    const payload = {
+      workMode: nextMode,
+      wfhDays: nextDays ?? networkState.wfhDays ?? [],
+    }
+    const { data } = await api.put('/attendance/my-work-mode', payload)
+    setNetworkState((prev) => ({
+      ...prev,
+      workMode: data.workMode,
+      wfhDays: data.wfhDays,
+      effectiveModeToday: data.effectiveModeToday,
+    }))
+    updateStoredUser({ workMode: data.workMode, wfhDays: data.wfhDays })
+    return data
   }
 
   const getPageTitle = () => {
@@ -98,84 +166,9 @@ export default function AttendanceLayout({ roleKey }) {
         <TopNavbar
           setIsSidebarOpen={setIsSidebarOpen}
           branch={branch}
-          isOfficeWifi={isOfficeWifi}
+          isOfficeWifi={networkState.isOfficeWifi}
           pageTitle={getPageTitle()}
         />
-
-        {/* Bar Simulasi UI Preview */}
-        <div className="border-b border-white/[0.06] bg-[#121216]/75 px-4 py-2.5 sm:px-6">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-[#c9a96e]">
-              Simulasi Kondisi {roleConfig.label}
-              {roleConfig.isFullWfa
-                ? ' (Full WFA · Work From Anywhere)'
-                : !roleConfig.allowWfh
-                  ? ' (Full WFO · Wajib WiFi)'
-                  : ''}
-              :
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={branchCode}
-                onChange={(e) => setBranchCode(e.target.value)}
-                className="rounded-lg border border-white/10 bg-[#18181d] px-2.5 py-1 text-xs text-zinc-200 outline-none focus:border-[#c9a96e]/60"
-              >
-                {BRANCH_OPTIONS.map((b) => (
-                  <option key={b.code} value={b.code}>
-                    {b.name} ({getZoneLabel(b.timezone)})
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={() => setIsOfficeWifi((v) => !v)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-                  isOfficeWifi
-                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                    : 'border-rose-500/35 bg-rose-500/15 text-rose-300'
-                }`}
-              >
-                WiFi Kantor: {isOfficeWifi ? 'ON' : 'OFF'}
-              </button>
-
-              {roleConfig.allowWfh && !roleConfig.isFullWfa && (
-                <>
-                  <div className="flex overflow-hidden rounded-lg border border-white/10 bg-white/[0.03]">
-                    {['WFO', 'HYBRID', 'WFH'].map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setWorkMode(mode)}
-                        className={`px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                          workMode === mode
-                            ? 'bg-[#c9a96e] text-[#0a0a0c]'
-                            : 'text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
-
-                  {workMode === 'HYBRID' && (
-                    <button
-                      type="button"
-                      onClick={() => setIsHybridWfhToday((v) => !v)}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
-                        isHybridWfhToday
-                          ? 'border-sky-500/35 bg-sky-500/15 text-sky-300'
-                          : 'border-white/15 bg-white/[0.04] text-zinc-300'
-                      }`}
-                    >
-                      Hari Ini: {isHybridWfhToday ? 'Hari WFH' : 'Hari WFO'}
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        </div>
 
         <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8">
           <div className="mx-auto w-full max-w-6xl">
@@ -183,20 +176,19 @@ export default function AttendanceLayout({ roleKey }) {
               context={{
                 roleConfig,
                 branch,
-                isOfficeWifi,
+                isOfficeWifi: networkState.isOfficeWifi,
                 workMode: effectiveWorkMode,
-                setWorkMode,
-                hybridDays,
-                setHybridDays,
-                isHybridWfhToday,
-                setIsHybridWfhToday,
+                effectiveModeToday:
+                  roleConfig.isFullWfa
+                    ? 'WFA'
+                    : roleConfig.allowWfh
+                      ? networkState.effectiveModeToday || effectiveWorkMode
+                      : 'WFO',
+                hybridDays: networkState.wfhDays || [],
+                handleUpdateWorkMode,
+                leaveQuota,
                 profile,
-                branchNetworks,
-                setBranchNetworks,
-                payslips,
-                setPayslips,
-                bonuses,
-                setBonuses,
+                refreshContext,
               }}
             />
           </div>
@@ -205,4 +197,3 @@ export default function AttendanceLayout({ roleKey }) {
     </div>
   )
 }
-

@@ -1,20 +1,49 @@
+import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import PayslipBonusPanel from '@/components/ui/PayslipBonusPanel'
+import api from '@/utils/axios'
 
 export default function ManagementMyPayroll() {
-  const { roleConfig, employees, payslips, bonuses, setBonuses } =
-    useOutletContext()
+  const { roleConfig, currentUserProfile, employees } = useOutletContext()
+  const [payslips, setPayslips] = useState([])
+  const [bonuses, setBonuses] = useState([])
+
+  const reloadPayroll = useCallback(async () => {
+    try {
+      const [slipRes, bonusRes] = await Promise.all([
+        api.get('/payroll/my-payslips'),
+        api.get('/payroll/bonuses'),
+      ])
+      setPayslips(slipRes.data?.payslips || [])
+      setBonuses(bonusRes.data?.bonuses || [])
+    } catch {
+      // Handled by interceptor
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([api.get('/payroll/my-payslips'), api.get('/payroll/bonuses')])
+      .then(([slipRes, bonusRes]) => {
+        if (!active) return
+        setPayslips(slipRes.data?.payslips || [])
+        setBonuses(bonusRes.data?.bonuses || [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   const currentUser = {
-    id: roleConfig.sampleUser.id,
-    name: roleConfig.sampleUser.name,
+    id: currentUserProfile?.id || roleConfig.sampleUser.id,
+    name: currentUserProfile?.fullName || roleConfig.sampleUser.name,
     role: roleConfig.key,
     kind: roleConfig.kind,
-    branchCode: 'BDG',
-    branchName: 'Bandung',
+    branchCode: currentUserProfile?.branchCode || 'BDG',
+    branchName: currentUserProfile?.branchName || 'Bandung',
   }
 
-  // mstr-* dapat menginput bonus untuk dirinya maupun karyawan di bawah scope-nya
   const canInputForTeam = roleConfig.key.startsWith('mstr-')
 
   return (
@@ -22,15 +51,19 @@ export default function ManagementMyPayroll() {
       currentUser={currentUser}
       payslips={payslips}
       bonuses={bonuses}
-      onAddBonus={(newBonus) => setBonuses((prev) => [newBonus, ...prev])}
-      onUpdateBonus={(updatedBonus) =>
-        setBonuses((prev) =>
-          prev.map((item) => (item.id === updatedBonus.id ? updatedBonus : item))
-        )
-      }
+      onAddBonus={async (payload) => {
+        await api.post('/payroll/bonuses', payload)
+        await reloadPayroll()
+      }}
+      onUpdateBonus={async (updatedBonus) => {
+        await api.patch(`/payroll/bonuses/${updatedBonus.id}/head-submit`, {
+          items: updatedBonus.items,
+          headNote: updatedBonus.headNote,
+        })
+        await reloadPayroll()
+      }}
       teamRecipients={canInputForTeam ? employees : []}
       canInputForTeam={canInputForTeam}
     />
   )
 }
-

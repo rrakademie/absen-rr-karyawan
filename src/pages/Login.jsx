@@ -13,6 +13,8 @@ import {
 } from 'react-icons/fi'
 import Swal from 'sweetalert2'
 import { ROLE_CONFIG } from '@/data/rolesConfig'
+import { setAuthSession } from '@/utils/auth'
+import api from '@/utils/axios'
 
 const BRANCHES = [
   { name: 'Bandung', zone: 'WIB', tz: 'Asia/Jakarta' },
@@ -89,25 +91,30 @@ export default function Login() {
     }
 
     setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      const normalized = email.trim().toLowerCase()
-      const matchedRole = Object.values(ROLE_CONFIG).find((cfg) =>
-        normalized.startsWith(cfg.key)
-      )
-      if (matchedRole) {
-        navigate(matchedRole.basePath)
-        return
-      }
+    try {
+      const { data } = await api.post('/auth/login', {
+        email: email.trim(),
+        password,
+      })
+      setAuthSession(data.token, data.user)
+      const targetPath = ROLE_CONFIG[data.user.role]?.basePath || '/login'
+      navigate(targetPath)
+    } catch (err) {
+      const msg =
+        err.response?.data?.message ||
+        'Gagal terhubung ke server backend. Pastikan Express & MySQL Laragon aktif.'
+      setErrorMsg(msg)
       Swal.fire({
-        icon: 'info',
-        title: 'Email Tidak Dikenali di Preview',
-        html: `Gunakan salah satu akun demo di bagian <b>Pilih Role</b> (misal <code>guru@rra.co.id</code>, <code>marketing@rra.co.id</code>, <code>international@rra.co.id</code>, <code>sarana@rra.co.id</code>, <code>mstr-inter@rra.co.id</code>, <code>finance@rra.co.id</code>, dll).`,
+        icon: 'error',
+        title: 'Login Gagal',
+        text: msg,
         background: '#141418',
         color: '#f4f4f5',
         confirmButtonColor: '#c9a96e',
       })
-    }, 450)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleQuickRoleFill = (item) => {

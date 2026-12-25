@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { clearAuthSession } from '@/utils/auth'
 import {
   FiBarChart2,
   FiCheckSquare,
@@ -16,6 +17,7 @@ export default function ManagementSidebar({
   isMobile,
   setIsSidebarOpen,
   roleConfig,
+  currentUserProfile,
   pendingBadgeCount = 0,
 }) {
   const location = useLocation()
@@ -133,7 +135,7 @@ export default function ManagementSidebar({
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">
-                {sampleUser.name}
+                {currentUserProfile?.fullName || sampleUser.name}
               </p>
               <p className="truncate text-[11px] text-[#e3c998]">Role: {key}</p>
             </div>
@@ -189,7 +191,10 @@ export default function ManagementSidebar({
       <div className="border-t border-white/[0.07] p-3">
         <button
           type="button"
-          onClick={() => navigate('/login')}
+          onClick={() => {
+            clearAuthSession()
+            navigate('/login')
+          }}
           className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-300/90 transition hover:bg-rose-500/10 hover:text-rose-200 cursor-pointer ${
             !showLabels ? 'justify-center px-2' : ''
           }`}

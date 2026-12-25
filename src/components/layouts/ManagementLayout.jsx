@@ -1,17 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import ManagementNavbar from '@/components/layouts/ManagementNavbar'
 import ManagementSidebar from '@/components/layouts/ManagementSidebar'
-import {
-  INITIAL_ATTENDANCES,
-  INITIAL_BONUSES,
-  INITIAL_EMPLOYEES,
-  INITIAL_LEAVE_REQUESTS,
-  INITIAL_PAYSLIPS,
-  INITIAL_WFH_REQUESTS,
-} from '@/data/demoData'
 import { ROLE_CONFIG } from '@/data/rolesConfig'
-import { useSyncedDemoState } from '@/utils/demoStorage'
+import { getStoredUser } from '@/utils/auth'
+import api from '@/utils/axios'
 
 export default function ManagementLayout({ roleKey }) {
   const location = useLocation()
@@ -24,12 +17,31 @@ export default function ManagementLayout({ roleKey }) {
     () => typeof window !== 'undefined' && window.innerWidth < 1024
   )
 
-  const [employees, setEmployees] = useState(INITIAL_EMPLOYEES)
-  const [attendances, setAttendances] = useState(INITIAL_ATTENDANCES)
-  const [wfhRequests, setWfhRequests] = useState(INITIAL_WFH_REQUESTS)
-  const [leaveRequests, setLeaveRequests] = useState(INITIAL_LEAVE_REQUESTS)
-  const [payslips, setPayslips] = useSyncedDemoState('rra_demo_payslips_v4', INITIAL_PAYSLIPS)
-  const [bonuses, setBonuses] = useSyncedDemoState('rra_demo_bonuses_v4', INITIAL_BONUSES)
+  const [currentUserProfile] = useState(() => getStoredUser())
+  const [employees, setEmployees] = useState([])
+  const [attendances, setAttendances] = useState([])
+  const [leaveRequests, setLeaveRequests] = useState([])
+
+  const refreshManagementData = useCallback(async () => {
+    try {
+      const requests = [
+        api.get('/management/dashboard'),
+        api.get('/management/leaves'),
+      ]
+      if (roleConfig.canManageEmployees !== false) {
+        requests.push(api.get('/management/employees'))
+      }
+
+      const [dashRes, leaveRes, empRes] = await Promise.all(requests)
+      setAttendances(dashRes.data?.attendances || [])
+      setLeaveRequests(leaveRes.data?.leaveRequests || [])
+      if (empRes?.data?.employees) {
+        setEmployees(empRes.data.employees)
+      }
+    } catch {
+      // Handled by axios interceptor
+    }
+  }, [roleConfig.canManageEmployees])
 
   useEffect(() => {
     const handleResize = () => {
@@ -41,19 +53,35 @@ export default function ManagementLayout({ roleKey }) {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  const inScope = (item) => roleConfig.scopeRoles.includes(item.role)
+  useEffect(() => {
+    let active = true
+    const requests = [
+      api.get('/management/dashboard'),
+      api.get('/management/leaves'),
+    ]
+    if (roleConfig.canManageEmployees !== false) {
+      requests.push(api.get('/management/employees'))
+    }
 
-  const scopedEmployees = employees.filter(inScope)
-  const scopedAttendances = attendances.filter(inScope)
-  const scopedWfhRequests = roleConfig.supportsWfh
-    ? wfhRequests.filter(inScope)
-    : []
-  const scopedLeaves = leaveRequests.filter(inScope)
+    Promise.all(requests)
+      .then(([dashRes, leaveRes, empRes]) => {
+        if (!active) return
+        setAttendances(dashRes.data?.attendances || [])
+        setLeaveRequests(leaveRes.data?.leaveRequests || [])
+        if (empRes?.data?.employees) {
+          setEmployees(empRes.data.employees)
+        }
+      })
+      .catch(() => {})
 
-  const pendingCuti = scopedLeaves.filter(
+    return () => {
+      active = false
+    }
+  }, [roleKey, roleConfig.canManageEmployees])
+
+  const pendingBadgeCount = leaveRequests.filter(
     (r) => r.leaveType === 'cuti' && r.status === 'pending'
   ).length
-  const pendingBadgeCount = pendingCuti
 
   const getPageTitle = () => {
     const path = location.pathname
@@ -78,7 +106,6 @@ export default function ManagementLayout({ roleKey }) {
 
   return (
     <div className="relative flex min-h-dvh w-full overflow-x-hidden bg-[#0a0a0c] text-zinc-100 lg:h-dvh lg:overflow-hidden">
-      {/* Ambient Background */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-40 left-1/4 h-[420px] w-[420px] rounded-full bg-[#c9a96e]/7 blur-[130px]" />
         <div className="absolute -bottom-40 right-1/5 h-[420px] w-[420px] rounded-full bg-[#c9a96e]/6 blur-[140px]" />
@@ -96,6 +123,7 @@ export default function ManagementLayout({ roleKey }) {
         isMobile={isMobile}
         setIsSidebarOpen={setIsSidebarOpen}
         roleConfig={roleConfig}
+        currentUserProfile={currentUserProfile}
         pendingBadgeCount={pendingBadgeCount}
       />
 
@@ -111,18 +139,11 @@ export default function ManagementLayout({ roleKey }) {
             <Outlet
               context={{
                 roleConfig,
-                employees: scopedEmployees,
-                setEmployees,
-                attendances: scopedAttendances,
-                setAttendances,
-                wfhRequests: scopedWfhRequests,
-                setWfhRequests,
-                leaveRequests: scopedLeaves,
-                setLeaveRequests,
-                payslips,
-                setPayslips,
-                bonuses,
-                setBonuses,
+                currentUserProfile,
+                employees,
+                attendances,
+                leaveRequests,
+                refreshManagementData,
               }}
             />
           </div>
@@ -131,4 +152,3 @@ export default function ManagementLayout({ roleKey }) {
     </div>
   )
 }
-

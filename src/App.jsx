@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ProtectedRoute from '@/components/auth/ProtectedRoute'
 import AttendanceLayout from '@/components/layouts/AttendanceLayout'
 import ManagementLayout from '@/components/layouts/ManagementLayout'
 import AttendanceDashboard from '@/pages/attendance/AttendanceDashboard'
@@ -46,7 +47,11 @@ export default function App() {
           <Route
             key={path}
             path={path}
-            element={<AttendanceLayout roleKey={roleKey} />}
+            element={
+              <ProtectedRoute roleKey={roleKey}>
+                <AttendanceLayout roleKey={roleKey} />
+              </ProtectedRoute>
+            }
           >
             <Route index element={<AttendanceDashboard />} />
             <Route path="pengajuan" element={<AttendancePengajuan />} />
@@ -64,7 +69,11 @@ export default function App() {
           <Route
             key={path}
             path={path}
-            element={<ManagementLayout roleKey={roleKey} />}
+            element={
+              <ProtectedRoute roleKey={roleKey}>
+                <ManagementLayout roleKey={roleKey} />
+              </ProtectedRoute>
+            }
           >
             <Route index element={<ManagementDashboard />} />
             <Route path="persetujuan" element={<ManagementPersetujuan />} />

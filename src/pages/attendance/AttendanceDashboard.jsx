@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import {
   FiAlertTriangle,
@@ -17,8 +17,10 @@ import Swal from 'sweetalert2'
 import FileUploadBox from '@/components/ui/FileUploadBox'
 import HybridDaySelector from '@/components/ui/HybridDaySelector'
 import RichTextEditor from '@/components/ui/RichTextEditor'
+import { buildProtectedFileUrl } from '@/utils/auth'
+import api from '@/utils/axios'
 import { isRichTextEmpty, sanitizeHtml } from '@/utils/sanitizeHtml'
-import { formatShortTimeByZone, getLocalIsoDate, getZoneLabel } from '@/utils/timezone'
+import { getLocalIsoDate, getZoneLabel } from '@/utils/timezone'
 
 const STATUS_BADGES = {
   'Belum Absen': 'border-zinc-500/30 bg-zinc-500/10 text-zinc-300',
@@ -26,13 +28,12 @@ const STATUS_BADGES = {
   'Absen Pulang': 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
   'Belum Absen Pulang': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   'WFH (Sedang Bekerja)': 'border-sky-500/30 bg-sky-500/10 text-sky-300',
-  'WFH (Menunggu Approval)': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   WFH: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-  'WFH (Ditolak)': 'border-rose-500/30 bg-rose-500/10 text-rose-300',
   'WFA (Sedang Bekerja)': 'border-sky-500/30 bg-sky-500/10 text-sky-300',
-  'WFA (Menunggu Approval)': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   WFA: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-  'WFA (Ditolak)': 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+  Sakit: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
+  Izin: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
+  Cuti: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
 }
 
 export default function AttendanceDashboard() {
@@ -41,129 +42,147 @@ export default function AttendanceDashboard() {
     branch,
     isOfficeWifi,
     workMode,
-    setWorkMode,
+    effectiveModeToday,
     hybridDays,
-    setHybridDays,
-    isHybridWfhToday,
+    handleUpdateWorkMode,
+    leaveQuota,
     profile,
+    refreshContext,
   } = useOutletContext()
 
   const zoneLabel = getZoneLabel(branch.timezone)
-  const todayIso = getLocalIsoDate(new Date(), branch.timezone)
+  const [todayData, setTodayData] = useState(null)
+  const [reportHtml, setReportHtml] = useState('')
+  const [files, setFiles] = useState([])
+  const [submitting, setSubmitting] = useState(false)
 
-  const [wfoRecord, setWfoRecord] = useState({
-    checkInAt: null,
-    checkOutAt: null,
-  })
+  const loadToday = useCallback(async () => {
+    try {
+      const { data } = await api.get('/attendance/today')
+      setTodayData(data)
+    } catch {
+      // Handled by axios interceptor
+    }
+  }, [])
 
-  const [wfhReport, setWfhReport] = useState({
-    startedAt: null,
-    submittedAt: null,
-    reportHtml: '',
-    files: [],
-    approvalStatus: 'none',
-  })
+  useEffect(() => {
+    let active = true
+    api
+      .get('/attendance/today')
+      .then(({ data }) => {
+        if (active) setTodayData(data)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
-  // Guru wajib WFO WiFi kantor; Marketing full WFA; role lain bisa WFH/Hybrid langsung tanpa persetujuan master
-  const isWfaMode = roleConfig.isFullWfa || workMode === 'WFA'
+  const todayIso = todayData?.todayIso || getLocalIsoDate(new Date(), branch.timezone)
+  const liveWifi = todayData?.isOfficeWifi ?? isOfficeWifi
+  const activeModeToday =
+    todayData?.effectiveModeToday || effectiveModeToday || 'WFO'
+  const isWfaMode = roleConfig.isFullWfa || activeModeToday === 'WFA'
   const isWfhToday =
-    isWfaMode ||
-    (roleConfig.allowWfh &&
-      (workMode === 'WFH' || (workMode === 'HYBRID' && isHybridWfhToday)))
+    isWfaMode || (roleConfig.allowWfh && activeModeToday === 'WFH')
   const remoteModeTag = isWfaMode ? 'WFA' : 'WFH'
 
-  const computeStatus = () => {
-    if (isWfhToday) {
-      if (wfhReport.approvalStatus === 'approved') return remoteModeTag
-      if (wfhReport.startedAt) return `${remoteModeTag} (Sedang Bekerja)`
-      return 'Belum Absen'
-    }
-    if (wfoRecord.checkInAt && wfoRecord.checkOutAt) return 'Absen Pulang'
-    if (wfoRecord.checkInAt) return 'Absen Datang'
-    return 'Belum Absen'
+  const record = todayData?.record || null
+  const currentStatus = todayData?.computedStatus || 'Belum Absen'
+  const quota = todayData?.leaveQuota || leaveQuota
+
+  const syncAll = async () => {
+    await Promise.all([loadToday(), refreshContext()])
   }
 
-  const currentStatus = computeStatus()
-
-  const handleWfoCheckIn = () => {
-    if (!isOfficeWifi) {
+  const handleWfoCheckIn = async () => {
+    setSubmitting(true)
+    try {
+      const { data } = await api.post('/attendance/check-in')
+      await syncAll()
       Swal.fire({
-        icon: 'warning',
-        title: 'Koneksi WiFi Kantor Diperlukan',
-        text: 'Perangkat Anda belum terhubung ke jaringan WiFi kantor. Hubungkan ke WiFi kantor cabang dan nonaktifkan VPN sebelum melakukan absensi.',
+        icon: 'success',
+        title: 'Absen Datang Berhasil',
+        text: `Tercatat pukul ${data.checkInTime} ${zoneLabel} di cabang ${branch.name}.`,
         background: '#141418',
         color: '#f4f4f5',
         confirmButtonColor: '#c9a96e',
       })
-      return
-    }
-    const now = new Date()
-    setWfoRecord({ checkInAt: now, checkOutAt: null })
-    Swal.fire({
-      icon: 'success',
-      title: 'Absen Datang Berhasil',
-      text: `Tercatat pukul ${formatShortTimeByZone(now, branch.timezone)} di cabang ${branch.name}.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
-  }
-
-  const handleWfoCheckOut = () => {
-    if (!isOfficeWifi) {
+    } catch (err) {
       Swal.fire({
         icon: 'warning',
-        title: 'Koneksi WiFi Kantor Diperlukan',
-        text: 'Absen pulang WFO wajib menggunakan jaringan WiFi kantor cabang.',
+        title: 'Absen Datang Gagal',
+        text: err.response?.data?.message || 'Gagal mencatat Absen Datang.',
         background: '#141418',
         color: '#f4f4f5',
         confirmButtonColor: '#c9a96e',
       })
-      return
+    } finally {
+      setSubmitting(false)
     }
-    const now = new Date()
-    setWfoRecord((prev) => ({ ...prev, checkOutAt: now }))
-    Swal.fire({
-      icon: 'success',
-      title: 'Absen Pulang Berhasil',
-      text: `Tercatat pukul ${formatShortTimeByZone(now, branch.timezone)}.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
   }
 
-  const handleStartWfh = () => {
-    const now = new Date()
-    setWfhReport((prev) => ({ ...prev, startedAt: now }))
-    Swal.fire({
-      icon: 'success',
-      title: `Mulai Kerja ${remoteModeTag} Tercatat`,
-      text: `Absen masuk ${remoteModeTag} tercatat pukul ${formatShortTimeByZone(now, branch.timezone)}. Silakan submit laporan aktivitas saat selesai bekerja.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+  const handleWfoCheckOut = async () => {
+    setSubmitting(true)
+    try {
+      const { data } = await api.post('/attendance/check-out')
+      await syncAll()
+      Swal.fire({
+        icon: 'success',
+        title: 'Absen Pulang Berhasil',
+        text: `Tercatat pukul ${data.checkOutTime} ${zoneLabel}.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Absen Pulang Gagal',
+        text: err.response?.data?.message || 'Gagal mencatat Absen Pulang.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const handleSubmitWfhReport = (e) => {
+  const handleStartWfh = async () => {
+    setSubmitting(true)
+    try {
+      const { data } = await api.post('/attendance/wfh/start')
+      await syncAll()
+      Swal.fire({
+        icon: 'success',
+        title: `Mulai Kerja ${remoteModeTag} Tercatat`,
+        text: `Absen masuk ${remoteModeTag} tercatat pukul ${data.checkInTime} ${zoneLabel}.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mulai Kerja',
+        text: err.response?.data?.message || 'Gagal memulai absensi.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleSubmitWfhReport = async (e) => {
     e.preventDefault()
-    if (!wfhReport.startedAt) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Klik Mulai Kerja Terlebih Dahulu',
-        text: 'Anda harus menekan tombol Mulai Kerja sebelum mengirim laporan akhir WFH.',
-        background: '#141418',
-        color: '#f4f4f5',
-        confirmButtonColor: '#c9a96e',
-      })
-      return
-    }
-    if (isRichTextEmpty(wfhReport.reportHtml)) {
+    if (isRichTextEmpty(reportHtml)) {
       Swal.fire({
         icon: 'error',
         title: 'Laporan Kerja Wajib Diisi',
-        text: 'Silakan isi laporan aktivitas WFH pada kolom teks sebelum menekan Submit.',
+        text: 'Silakan isi laporan aktivitas pada kolom teks sebelum menekan Submit.',
         background: '#141418',
         color: '#f4f4f5',
         confirmButtonColor: '#c9a96e',
@@ -171,20 +190,52 @@ export default function AttendanceDashboard() {
       return
     }
 
-    const now = new Date()
-    setWfhReport((prev) => ({
-      ...prev,
-      submittedAt: now,
-      approvalStatus: 'approved',
-    }))
-    Swal.fire({
-      icon: 'success',
-      title: `Absensi ${remoteModeTag} Tercatat`,
-      text: `Mulai ${formatShortTimeByZone(wfhReport.startedAt, branch.timezone)} · Submit ${formatShortTimeByZone(now, branch.timezone)}. Status hari ini langsung tercatat sebagai ${remoteModeTag} tanpa persetujuan master.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+    setSubmitting(true)
+    try {
+      const formData = new FormData()
+      formData.append('reportHtml', reportHtml)
+      files.forEach((f) => formData.append('files', f))
+
+      const { data } = await api.post('/attendance/wfh/submit', formData)
+      setReportHtml('')
+      setFiles([])
+      await syncAll()
+      Swal.fire({
+        icon: 'success',
+        title: `Absensi ${remoteModeTag} Tercatat`,
+        text: `Submit pukul ${data.checkOutTime} ${zoneLabel}. Status langsung tercatat sebagai ${remoteModeTag} tanpa persetujuan master.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Kirim Laporan',
+        text: err.response?.data?.message || 'Terjadi kesalahan saat submit.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleChangeOwnMode = async (nextMode, nextDays) => {
+    try {
+      await handleUpdateWorkMode(nextMode, nextDays)
+      await loadToday()
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Ubah Mode Kerja',
+        text: err.response?.data?.message || 'Gagal memperbarui mode kerja.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   return (
@@ -237,45 +288,24 @@ export default function AttendanceDashboard() {
 
         <div className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-5 backdrop-blur-xl">
           <p className="text-xs font-medium text-zinc-400">Jam Tercatat</p>
-          {isWfhToday ? (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                  Mulai Kerja
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-white">
-                  {formatShortTimeByZone(wfhReport.startedAt, branch.timezone)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                  Submit Laporan
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-white">
-                  {formatShortTimeByZone(wfhReport.submittedAt, branch.timezone)}
-                </p>
-              </div>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-white/[0.03] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">
+                {isWfhToday ? 'Mulai Kerja' : 'Absen Datang'}
+              </p>
+              <p className="mt-0.5 font-mono text-sm font-semibold text-white">
+                {record?.checkInTime ? `${record.checkInTime} ${zoneLabel}` : '-'}
+              </p>
             </div>
-          ) : (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                  Absen Datang
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-white">
-                  {formatShortTimeByZone(wfoRecord.checkInAt, branch.timezone)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                  Absen Pulang
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-white">
-                  {formatShortTimeByZone(wfoRecord.checkOutAt, branch.timezone)}
-                </p>
-              </div>
+            <div className="rounded-xl bg-white/[0.03] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">
+                {isWfhToday ? 'Submit Laporan' : 'Absen Pulang'}
+              </p>
+              <p className="mt-0.5 font-mono text-sm font-semibold text-white">
+                {record?.checkOutTime ? `${record.checkOutTime} ${zoneLabel}` : '-'}
+              </p>
             </div>
-          )}
+          </div>
         </div>
 
         <div className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-5 backdrop-blur-xl flex flex-col justify-between">
@@ -283,13 +313,15 @@ export default function AttendanceDashboard() {
             <p className="text-xs font-medium text-zinc-400">Sisa Kuota Cuti</p>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="font-serif text-3xl font-semibold text-[#e3c998]">
-                8
+                {quota.remainingAnnual ?? 10}
               </span>
               <span className="text-xs text-zinc-400">/ 10 hari tahun ini</span>
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-xs">
-            <span className="text-zinc-400">Maks bulan ini: 5 hari</span>
+            <span className="text-zinc-400">
+              Maks bulan ini: {quota.effectiveMonthlyMax ?? 5} hari
+            </span>
             <Link
               to={`${roleConfig.basePath}/pengajuan`}
               className="inline-flex items-center gap-1 font-medium text-[#c9a96e] hover:text-[#e3c998]"
@@ -316,17 +348,17 @@ export default function AttendanceDashboard() {
                 </div>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
-                    isOfficeWifi
+                    liveWifi
                       ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                       : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                   }`}
                 >
-                  {isOfficeWifi ? <FiWifi size={13} /> : <FiWifiOff size={13} />}
-                  {isOfficeWifi ? 'WiFi Kantor Terhubung' : 'Di Luar WiFi Kantor'}
+                  {liveWifi ? <FiWifi size={13} /> : <FiWifiOff size={13} />}
+                  {liveWifi ? 'WiFi Kantor Terhubung' : 'Di Luar WiFi Kantor'}
                 </span>
               </div>
 
-              {!isOfficeWifi ? (
+              {!liveWifi ? (
                 <div className="mt-5 flex items-start gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/10 p-4 text-xs leading-relaxed text-rose-200">
                   <FiAlertTriangle
                     className="mt-0.5 shrink-0 text-rose-300"
@@ -340,7 +372,7 @@ export default function AttendanceDashboard() {
                       Absensi WFO wajib melalui WiFi cabang {branch.name} (pastikan VPN
                       tidak aktif).
                       {roleConfig.allowWfh
-                        ? ' Jika hari ini perlu WFH, ajukan di panel kanan.'
+                        ? ' Atau pilih mode WFH/Hybrid pada panel kanan bila bekerja di luar kantor.'
                         : ' Jika berhalangan hadir, gunakan menu Pengajuan Sakit, Izin, atau Cuti.'}
                     </p>
                   </div>
@@ -363,24 +395,26 @@ export default function AttendanceDashboard() {
                 <button
                   type="button"
                   onClick={handleWfoCheckIn}
-                  disabled={Boolean(wfoRecord.checkInAt)}
+                  disabled={submitting || Boolean(record?.checkInAt)}
                   className="flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-4 text-sm font-semibold text-[#0a0a0c] shadow-[0_10px_28px_rgba(201,169,110,0.22)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                 >
                   <FiLogIn size={18} />
                   <span>
-                    {wfoRecord.checkInAt ? 'Sudah Absen Datang' : 'Absen Datang'}
+                    {record?.checkInAt ? 'Sudah Absen Datang' : 'Absen Datang'}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleWfoCheckOut}
-                  disabled={!wfoRecord.checkInAt || Boolean(wfoRecord.checkOutAt)}
+                  disabled={
+                    submitting || !record?.checkInAt || Boolean(record?.checkOutAt)
+                  }
                   className="flex items-center justify-center gap-2.5 rounded-2xl border border-[#c9a96e]/40 bg-[#c9a96e]/10 px-5 py-4 text-sm font-semibold text-[#e3c998] transition hover:bg-[#c9a96e]/20 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   <FiLogOut size={18} />
                   <span>
-                    {wfoRecord.checkOutAt ? 'Sudah Absen Pulang' : 'Absen Pulang'}
+                    {record?.checkOutAt ? 'Sudah Absen Pulang' : 'Absen Pulang'}
                   </span>
                 </button>
               </div>
@@ -399,7 +433,7 @@ export default function AttendanceDashboard() {
                     Absensi &amp; Laporan {remoteModeTag} ({profile.roleLabel})
                   </p>
                   <h2 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-white">
-                    {!wfhReport.startedAt
+                    {!record?.checkInAt
                       ? isWfaMode
                         ? 'Mulai Aktivitas Lapangan (WFA)'
                         : 'Mulai Kerja dari Rumah'
@@ -407,45 +441,54 @@ export default function AttendanceDashboard() {
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-300">
-                  {isWfaMode ? `Anywhere / Lapangan (${zoneLabel})` : `Bebas Jaringan (${zoneLabel})`}
+                  {isWfaMode
+                    ? `Anywhere / Lapangan (${zoneLabel})`
+                    : `Bebas Jaringan (${zoneLabel})`}
                 </span>
               </div>
 
-              {!wfhReport.startedAt ? (
+              {!record?.checkInAt ? (
                 <div className="mt-5 space-y-5">
                   <p className="text-xs leading-relaxed text-zinc-400">
                     {isWfaMode ? (
                       <>
                         Role Anda aktif dalam mode{' '}
-                        <strong className="text-sky-300">WFA (Work From Anywhere)</strong>{' '}
-                        sehingga langsung beroperasi di lapangan tanpa perlu koneksi WiFi
-                        kantor. Tekan <strong className="text-zinc-200">Mulai Kerja ({remoteModeTag})</strong>{' '}
+                        <strong className="text-sky-300">
+                          WFA (Work From Anywhere)
+                        </strong>{' '}
+                        sehingga langsung beroperasi di lapangan tanpa perlu koneksi
+                        WiFi kantor. Tekan{' '}
+                        <strong className="text-zinc-200">
+                          Mulai Kerja ({remoteModeTag})
+                        </strong>{' '}
                         untuk mencatat waktu mulai.
                       </>
                     ) : (
                       <>
-                        Tekan tombol <strong className="text-zinc-200">Mulai Kerja</strong> untuk
-                        mencatat absen masuk WFH Anda. Setelah selesai bekerja, isi laporan
-                        aktivitas lalu kirim sebagai pengganti absen pulang.
+                        Tekan tombol{' '}
+                        <strong className="text-zinc-200">Mulai Kerja</strong> untuk
+                        mencatat absen masuk WFH Anda. Setelah selesai bekerja, isi
+                        laporan aktivitas lalu kirim sebagai pengganti absen pulang.
                       </>
                     )}
                   </p>
 
                   <button
                     type="button"
+                    disabled={submitting}
                     onClick={handleStartWfh}
-                    className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-4 text-sm font-semibold text-[#0a0a0c] shadow-[0_10px_28px_rgba(201,169,110,0.22)] transition hover:brightness-105 cursor-pointer"
+                    className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-4 text-sm font-semibold text-[#0a0a0c] shadow-[0_10px_28px_rgba(201,169,110,0.22)] transition hover:brightness-105 cursor-pointer disabled:opacity-50"
                   >
                     <FiPlay size={17} />
                     <span>Mulai Kerja {isWfaMode ? '(WFA)' : ''}</span>
                   </button>
                 </div>
-              ) : wfhReport.approvalStatus === 'none' ? (
+              ) : !record?.checkOutAt ? (
                 <form onSubmit={handleSubmitWfhReport} className="mt-5 space-y-5">
                   <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-4 py-3 text-xs text-sky-200">
                     Mulai kerja tercatat pukul{' '}
                     <span className="font-mono font-semibold">
-                      {formatShortTimeByZone(wfhReport.startedAt, branch.timezone)}
+                      {record.checkInTime} {zoneLabel}
                     </span>
                     . Isi laporan di bawah dan klik <strong>Submit / Kirim</strong> saat
                     mengakhiri jam kerja.
@@ -457,10 +500,8 @@ export default function AttendanceDashboard() {
                       <span className="text-rose-400">* Wajib</span>
                     </label>
                     <RichTextEditor
-                      value={wfhReport.reportHtml}
-                      onChange={(val) =>
-                        setWfhReport((prev) => ({ ...prev, reportHtml: val }))
-                      }
+                      value={reportHtml}
+                      onChange={setReportHtml}
                       placeholder={roleConfig.wfhPlaceholder}
                     />
                   </div>
@@ -469,19 +510,18 @@ export default function AttendanceDashboard() {
                     label="Upload Bukti / Dokumen Pendukung"
                     required={false}
                     maxMb={3}
-                    files={wfhReport.files}
-                    onChange={(files) =>
-                      setWfhReport((prev) => ({ ...prev, files }))
-                    }
+                    files={files}
+                    onChange={setFiles}
                     helperText="Opsional · PDF, PNG, JPG (maks 3 MB/file, bisa >1 file)"
                   />
 
                   <button
                     type="submit"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-4 text-sm font-semibold text-[#0a0a0c] shadow-[0_10px_28px_rgba(201,169,110,0.22)] transition hover:brightness-105 cursor-pointer"
+                    disabled={submitting}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] px-5 py-4 text-sm font-semibold text-[#0a0a0c] shadow-[0_10px_28px_rgba(201,169,110,0.22)] transition hover:brightness-105 cursor-pointer disabled:opacity-50"
                   >
                     <FiSend size={17} />
-                    <span>Submit / Kirim Laporan WFH</span>
+                    <span>Submit / Kirim Laporan {remoteModeTag}</span>
                   </button>
                 </form>
               ) : (
@@ -489,22 +529,40 @@ export default function AttendanceDashboard() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
                       <FiCheckCircle className="text-[#e3c998]" />
-                      Mulai{' '}
-                      {formatShortTimeByZone(wfhReport.startedAt, branch.timezone)} ·
-                      Submit{' '}
-                      {formatShortTimeByZone(wfhReport.submittedAt, branch.timezone)}
+                      Mulai {record.checkInTime} {zoneLabel} · Submit{' '}
+                      {record.checkOutTime} {zoneLabel}
                     </span>
                     <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-emerald-300">
-                      Tercatat ({remoteModeTag})
+                      Tercatat ({record.workType || remoteModeTag})
                     </span>
                   </div>
 
-                  <div
-                    className="rounded-xl bg-black/30 p-3.5 text-xs text-zinc-300"
-                    dangerouslySetInnerHTML={{
-                      __html: sanitizeHtml(wfhReport.reportHtml),
-                    }}
-                  />
+                  {record.wfhReport && (
+                    <div
+                      className="rounded-xl bg-black/30 p-3.5 text-xs text-zinc-300"
+                      dangerouslySetInnerHTML={{
+                        __html: sanitizeHtml(record.wfhReport),
+                      }}
+                    />
+                  )}
+
+                  {Array.isArray(record.attachments) &&
+                    record.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {record.attachments.map((att) => (
+                          <a
+                            key={att.id}
+                            href={buildProtectedFileUrl('attendance', att.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-200 hover:border-[#c9a96e]/50"
+                          >
+                            <FiFileText size={12} className="text-[#c9a96e]" />
+                            {att.original_name}
+                          </a>
+                        ))}
+                      </div>
+                    )}
                 </div>
               )}
             </div>
@@ -535,7 +593,7 @@ export default function AttendanceDashboard() {
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setWorkMode(mode)}
+                    onClick={() => handleChangeOwnMode(mode, hybridDays)}
                     className={`rounded-xl border py-2.5 text-xs font-semibold transition cursor-pointer ${
                       workMode === mode
                         ? 'border-[#c9a96e] bg-gradient-to-r from-[#c9a96e] to-[#dfbe84] text-[#0a0a0c]'
@@ -550,7 +608,9 @@ export default function AttendanceDashboard() {
               {workMode === 'HYBRID' && (
                 <HybridDaySelector
                   selectedDays={hybridDays}
-                  onChangeDays={setHybridDays}
+                  onChangeDays={(nextDays) =>
+                    handleChangeOwnMode('HYBRID', nextDays)
+                  }
                   title="Atur Hari WFH Saya (Maks 3 Hari)"
                 />
               )}
@@ -592,4 +652,3 @@ export default function AttendanceDashboard() {
     </div>
   )
 }
-

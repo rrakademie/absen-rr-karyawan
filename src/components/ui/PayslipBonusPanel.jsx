@@ -91,11 +91,10 @@ export default function PayslipBonusPanel({
     )
   }
 
-  const handleSubmitOwnClaim = (e) => {
+  const handleSubmitOwnClaim = async (e) => {
     e.preventDefault()
     const cleanedItems = draftItems
       .map((item) => ({
-        id: item.id,
         title: item.title.trim(),
         amount:
           currentUser.kind === 'management' && item.amount !== ''
@@ -119,40 +118,41 @@ export default function PayslipBonusPanel({
     const initialStatus =
       currentUser.kind === 'management' ? 'pending_finance' : 'pending_head'
 
-    onAddBonus({
-      id: nextBonusId(),
-      recipientId: currentUser.id,
-      recipientName: currentUser.name,
-      recipientRole: currentUser.role,
-      branchCode: currentUser.branchCode || 'BDG',
-      branchName: currentUser.branchName || 'Bandung',
-      period: claimPeriod,
-      items: cleanedItems,
-      note: claimNote.trim(),
-      submittedByRole: currentUser.role,
-      status: initialStatus,
-      headNote: '',
-      financeNote: '',
-      updatedAt: new Date().toISOString().slice(0, 10),
-    })
+    try {
+      await onAddBonus({
+        recipientId: currentUser.id,
+        period: claimPeriod,
+        items: cleanedItems,
+        note: claimNote.trim(),
+      })
 
-    setDraftItems([{ id: nextBonusId(), title: '', amount: '' }])
-    setClaimNote('')
+      setDraftItems([{ id: nextBonusId(), title: '', amount: '' }])
+      setClaimNote('')
 
-    Swal.fire({
-      icon: 'success',
-      title:
-        initialStatus === 'pending_head'
-          ? 'Klaim Dikirim ke Kepala Divisi'
-          : 'Usulan Bonus Dikirim ke Finance',
-      text:
-        initialStatus === 'pending_head'
-          ? `${cleanedItems.length} item klaim bonus berhasil dikirim. Kepala Divisi akan mengisi nominal sebelum meneruskannya ke Finance.`
-          : `${cleanedItems.length} item usulan bonus berhasil dikirim ke Finance.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+      Swal.fire({
+        icon: 'success',
+        title:
+          initialStatus === 'pending_head'
+            ? 'Klaim Dikirim ke Kepala Divisi'
+            : 'Usulan Bonus Dikirim ke Finance',
+        text:
+          initialStatus === 'pending_head'
+            ? `${cleanedItems.length} item klaim bonus berhasil dikirim. Kepala Divisi akan mengisi nominal sebelum meneruskannya ke Finance.`
+            : `${cleanedItems.length} item usulan bonus berhasil dikirim ke Finance.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengirim Bonus',
+        text: err.response?.data?.message || 'Terjadi kesalahan saat menyimpan klaim.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   const getDraftAmountValue = (bonus, item) => {
@@ -186,7 +186,7 @@ export default function PayslipBonusPanel({
     }))
   }
 
-  const handleHeadSendToFinance = (bonus) => {
+  const handleHeadSendToFinance = async (bonus) => {
     const items = Array.isArray(bonus.items) ? bonus.items : []
     const pricedItems = items.map((item) => {
       const raw = getDraftAmountValue(bonus, item)
@@ -218,17 +218,28 @@ export default function PayslipBonusPanel({
       updatedAt: new Date().toISOString().slice(0, 10),
     }
 
-    onUpdateBonus?.(updated)
-    const { total } = calculateBonusClaimTotal(updated)
+    try {
+      await onUpdateBonus?.(updated)
+      const { total } = calculateBonusClaimTotal(updated)
 
-    Swal.fire({
-      icon: 'success',
-      title: 'Dikirim ke Finance',
-      text: `Klaim bonus ${bonus.recipientName} total ${formatRupiah(total)} diteruskan ke Finance untuk review & pengiriman balik ke karyawan.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+      Swal.fire({
+        icon: 'success',
+        title: 'Dikirim ke Finance',
+        text: `Klaim bonus ${bonus.recipientName} total ${formatRupiah(total)} diteruskan ke Finance untuk review & pengiriman balik ke karyawan.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengirim ke Finance',
+        text: err.response?.data?.message || 'Terjadi kesalahan saat menyimpan nominal.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   return (

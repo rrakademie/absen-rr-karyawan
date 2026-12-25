@@ -1,9 +1,39 @@
+import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import PayslipBonusPanel from '@/components/ui/PayslipBonusPanel'
+import api from '@/utils/axios'
 
 export default function AttendanceSlipGaji() {
-  const { profile, roleConfig, payslips, bonuses, setBonuses } =
-    useOutletContext()
+  const { profile, roleConfig } = useOutletContext()
+  const [payslips, setPayslips] = useState([])
+  const [bonuses, setBonuses] = useState([])
+
+  const reloadPayroll = useCallback(async () => {
+    try {
+      const [slipRes, bonusRes] = await Promise.all([
+        api.get('/payroll/my-payslips'),
+        api.get('/payroll/bonuses'),
+      ])
+      setPayslips(slipRes.data?.payslips || [])
+      setBonuses(bonusRes.data?.bonuses || [])
+    } catch {
+      // Handled by interceptor
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([api.get('/payroll/my-payslips'), api.get('/payroll/bonuses')])
+      .then(([slipRes, bonusRes]) => {
+        if (!active) return
+        setPayslips(slipRes.data?.payslips || [])
+        setBonuses(bonusRes.data?.bonuses || [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   const currentUser = {
     id: profile.id,
@@ -19,13 +49,17 @@ export default function AttendanceSlipGaji() {
       currentUser={currentUser}
       payslips={payslips}
       bonuses={bonuses}
-      onAddBonus={(newBonus) => setBonuses((prev) => [newBonus, ...prev])}
-      onUpdateBonus={(updatedBonus) =>
-        setBonuses((prev) =>
-          prev.map((item) => (item.id === updatedBonus.id ? updatedBonus : item))
-        )
-      }
+      onAddBonus={async (payload) => {
+        await api.post('/payroll/bonuses', payload)
+        await reloadPayroll()
+      }}
+      onUpdateBonus={async (updatedBonus) => {
+        await api.patch(`/payroll/bonuses/${updatedBonus.id}/head-submit`, {
+          items: updatedBonus.items,
+          headNote: updatedBonus.headNote,
+        })
+        await reloadPayroll()
+      }}
     />
   )
 }
-

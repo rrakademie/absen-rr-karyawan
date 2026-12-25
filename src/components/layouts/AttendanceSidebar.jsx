@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { clearAuthSession } from '@/utils/auth'
 import {
   FiCalendar,
   FiChevronLeft,
@@ -165,7 +166,10 @@ export default function AttendanceSidebar({
       <div className="border-t border-white/[0.07] p-3">
         <button
           type="button"
-          onClick={() => navigate('/login')}
+          onClick={() => {
+            clearAuthSession()
+            navigate('/login')
+          }}
           className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-300/90 transition hover:bg-rose-500/10 hover:text-rose-200 cursor-pointer ${
             !showLabels ? 'justify-center px-2' : ''
           }`}

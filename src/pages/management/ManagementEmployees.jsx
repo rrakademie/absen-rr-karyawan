@@ -6,17 +6,12 @@ import HybridDaySelector from '@/components/ui/HybridDaySelector'
 import PaginationControls from '@/components/ui/PaginationControls'
 import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
 import { usePagination } from '@/hooks/usePagination'
+import api from '@/utils/axios'
 import { formatRupiah } from '@/utils/currency'
 import { getZoneLabel } from '@/utils/timezone'
 
-let empBonusSeq = 4000
-const nextEmpBonusId = () => {
-  empBonusSeq += 1
-  return empBonusSeq
-}
-
 export default function ManagementEmployees() {
-  const { roleConfig, employees, setEmployees, setBonuses } = useOutletContext()
+  const { roleConfig, employees, refreshManagementData } = useOutletContext()
   const [branchFilter, setBranchFilter] = useState('ALL')
   const [roleFilter, setRoleFilter] = useState('ALL')
   const [search, setSearch] = useState('')
@@ -44,26 +39,23 @@ export default function ManagementEmployees() {
     resetPage,
   } = usePagination(filtered, 10)
 
-  const handleChangeWorkMode = (empId, nextMode) => {
-    setEmployees((prev) =>
-      prev.map((emp) =>
-        emp.id === empId
-          ? {
-              ...emp,
-              workMode: nextMode,
-              wfhDays: nextMode === 'HYBRID' ? emp.wfhDays : [],
-            }
-          : emp
-      )
-    )
-  }
-
-  const handleSetHybridDays = (empId, updatedDays) => {
-    setEmployees((prev) =>
-      prev.map((item) =>
-        item.id === empId ? { ...item, wfhDays: updatedDays } : item
-      )
-    )
+  const handleChangeWorkMode = async (empId, nextMode, nextDays = []) => {
+    try {
+      await api.patch(`/management/employees/${empId}/work-mode`, {
+        workMode: nextMode,
+        wfhDays: nextMode === 'HYBRID' ? nextDays : [],
+      })
+      await refreshManagementData()
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengubah Mode Kerja',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   const handleToggleActive = async (emp) => {
@@ -81,11 +73,19 @@ export default function ManagementEmployees() {
     })
     if (!res.isConfirmed) return
 
-    setEmployees((prev) =>
-      prev.map((item) =>
-        item.id === emp.id ? { ...item, isActive: !item.isActive } : item
-      )
-    )
+    try {
+      await api.patch(`/management/employees/${emp.id}/status`)
+      await refreshManagementData()
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengubah Status Akun',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   const handleResetPassword = async (emp) => {
@@ -107,14 +107,28 @@ export default function ManagementEmployees() {
     })
     if (!isConfirmed) return
 
-    Swal.fire({
-      icon: 'success',
-      title: 'Password Berhasil Direset',
-      html: `Kata sandi sementara untuk <b>${emp.email}</b>:<br/><code style="color:#e3c998;">${newPass}</code>`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+    try {
+      await api.post(`/management/employees/${emp.id}/reset-password`, {
+        newPassword: newPass.trim(),
+      })
+      Swal.fire({
+        icon: 'success',
+        title: 'Password Berhasil Direset',
+        html: `Kata sandi sementara untuk <b>${emp.email}</b>:<br/><code style="color:#e3c998;">${newPass}</code>`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Reset Password',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   const handleInputBonus = async (emp) => {
@@ -148,41 +162,31 @@ export default function ManagementEmployees() {
     })
     if (!isConfirmed || !formValues) return
 
-    const isFinance = roleConfig.canManagePayroll
-    setBonuses((prev) => [
-      {
-        id: nextEmpBonusId(),
+    try {
+      await api.post('/payroll/bonuses', {
         recipientId: emp.id,
-        recipientName: emp.fullName,
-        recipientRole: emp.role,
-        branchCode: emp.branchCode,
-        branchName: emp.branchName,
         period: formValues.period,
-        items: [
-          {
-            id: nextEmpBonusId(),
-            title: formValues.title,
-            amount: formValues.amount,
-          },
-        ],
-        note: '',
-        headNote: isFinance ? '' : `Diinput oleh ${roleConfig.key}`,
-        financeNote: isFinance ? 'Ditambahkan langsung Finance' : '',
-        submittedByRole: roleConfig.key,
-        status: isFinance ? 'approved' : 'pending_finance',
-        updatedAt: new Date().toISOString().slice(0, 10),
-      },
-      ...prev,
-    ])
-
-    Swal.fire({
-      icon: 'success',
-      title: isFinance ? 'Bonus Ditambahkan' : 'Bonus Terkirim ke Finance',
-      text: `Bonus ${formatRupiah(formValues.amount)} untuk ${emp.fullName} berhasil disimpan.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+        items: [{ title: formValues.title, amount: formValues.amount }],
+        note: `Diinput oleh ${roleConfig.key}`,
+      })
+      Swal.fire({
+        icon: 'success',
+        title: 'Bonus Terkirim ke Finance',
+        text: `Bonus ${formatRupiah(formValues.amount)} untuk ${emp.fullName} berhasil diteruskan ke Finance.`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Mengirim Bonus',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   return (
@@ -295,7 +299,7 @@ export default function ManagementEmployees() {
                       <button
                         key={mode}
                         type="button"
-                        onClick={() => handleChangeWorkMode(emp.id, mode)}
+                        onClick={() => handleChangeWorkMode(emp.id, mode, emp.wfhDays)}
                         className={`px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                           emp.workMode === mode
                             ? 'bg-[#c9a96e] text-[#0a0a0c]'
@@ -312,7 +316,9 @@ export default function ManagementEmployees() {
               {allowWfhForEmp && !isFullWfaEmp && emp.workMode === 'HYBRID' && (
                 <HybridDaySelector
                   selectedDays={emp.wfhDays}
-                  onChangeDays={(updatedDays) => handleSetHybridDays(emp.id, updatedDays)}
+                  onChangeDays={(updatedDays) =>
+                    handleChangeWorkMode(emp.id, 'HYBRID', updatedDays)
+                  }
                 />
               )}
 
@@ -363,4 +369,3 @@ export default function ManagementEmployees() {
     </div>
   )
 }
-

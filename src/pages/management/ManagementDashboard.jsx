@@ -15,6 +15,8 @@ import Swal from 'sweetalert2'
 import PaginationControls from '@/components/ui/PaginationControls'
 import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
 import { usePagination } from '@/hooks/usePagination'
+import { buildProtectedFileUrl } from '@/utils/auth'
+import api from '@/utils/axios'
 import { sanitizeHtml } from '@/utils/sanitizeHtml'
 
 function getStatusBadge(status) {
@@ -43,7 +45,8 @@ function getStatusBadge(status) {
 }
 
 export default function ManagementDashboard() {
-  const { roleConfig, employees, attendances, setAttendances } = useOutletContext()
+  const { roleConfig, employees, attendances, refreshManagementData } =
+    useOutletContext()
 
   const [branchFilter, setBranchFilter] = useState('ALL')
   const [roleFilter, setRoleFilter] = useState('ALL')
@@ -108,21 +111,29 @@ export default function ManagementDashboard() {
 
     if (!timeInput) return
 
-    setAttendances((prev) =>
-      prev.map((item) =>
-        item.id === row.id
-          ? { ...item, checkOut: timeInput, status: 'Absen Pulang' }
-          : item
-      )
-    )
-    Swal.fire({
-      icon: 'success',
-      title: 'Jam Pulang Dilengkapi',
-      text: `Status ${row.fullName} menjadi Absen Pulang (${timeInput} ${row.zoneLabel}).`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+    try {
+      await api.patch(`/management/attendance/${row.id}/checkout`, {
+        time: timeInput,
+      })
+      await refreshManagementData()
+      Swal.fire({
+        icon: 'success',
+        title: 'Jam Pulang Dilengkapi',
+        text: `Status ${row.fullName} menjadi Absen Pulang (${timeInput} ${row.zoneLabel}).`,
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Melengkapi Jam Pulang',
+        text: err.response?.data?.message || 'Terjadi kesalahan.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   return (
@@ -518,15 +529,31 @@ export default function ManagementDashboard() {
                   Lampiran File ({selectedDetail.attachments.length})
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {selectedDetail.attachments.map((file, idx) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-200"
-                    >
-                      <FiFileText size={13} className="text-[#c9a96e]" />
-                      {file}
-                    </span>
-                  ))}
+                  {selectedDetail.attachments.map((file, idx) =>
+                    typeof file === 'string' ? (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-200"
+                      >
+                        <FiFileText size={13} className="text-[#c9a96e]" />
+                        {file}
+                      </span>
+                    ) : (
+                      <a
+                        key={file.id}
+                        href={buildProtectedFileUrl(
+                          file.kind || 'attendance',
+                          file.id
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-200 hover:border-[#c9a96e]/50"
+                      >
+                        <FiFileText size={13} className="text-[#c9a96e]" />
+                        {file.name}
+                      </a>
+                    )
+                  )}
                 </div>
               </div>
             )}

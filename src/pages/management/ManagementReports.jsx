@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -7,42 +7,31 @@ import Swal from 'sweetalert2'
 import PaginationControls from '@/components/ui/PaginationControls'
 import { BRANCH_OPTIONS, ROLE_CONFIG } from '@/data/rolesConfig'
 import { usePagination } from '@/hooks/usePagination'
-import { getZoneLabel } from '@/utils/timezone'
+import api from '@/utils/axios'
 
 export default function ManagementReports() {
-  const { roleConfig, employees, attendances } = useOutletContext()
+  const { roleConfig } = useOutletContext()
   const [branchFilter, setBranchFilter] = useState('ALL')
   const [roleFilter, setRoleFilter] = useState('ALL')
   const [month, setMonth] = useState('2026-12')
+  const [summaryRows, setSummaryRows] = useState([])
 
   const hasMultiRoleScope = roleConfig.scopeRoles.length > 1
 
-  const filteredEmployees = employees.filter(
-    (e) =>
-      (branchFilter === 'ALL' || e.branchCode === branchFilter) &&
-      (roleFilter === 'ALL' || e.role === roleFilter)
-  )
-
-  const summaryRows = filteredEmployees.map((emp) => {
-    const logs = attendances.filter(
-      (a) => a.employeeId === emp.id && a.date.startsWith(month)
-    )
-    const countStatus = (target) =>
-      logs.filter((l) => l.status === target).length
-
-    return {
-      id: emp.id,
-      fullName: emp.fullName,
-      role: emp.role,
-      branch: `${emp.branchName} (${getZoneLabel(emp.timezone)})`,
-      wfoComplete: countStatus('Absen Pulang') + countStatus('Absen Datang'),
-      incomplete: countStatus('Belum Absen Pulang'),
-      wfh: countStatus('WFH') + countStatus('WFA'),
-      sakit: countStatus('Sakit'),
-      izin: countStatus('Izin'),
-      cuti: countStatus('Cuti'),
+  useEffect(() => {
+    let active = true
+    api
+      .get('/management/reports', {
+        params: { month, branch: branchFilter, role: roleFilter },
+      })
+      .then(({ data }) => {
+        if (active) setSummaryRows(data?.reports || [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
     }
-  })
+  }, [month, branchFilter, roleFilter])
 
   const {
     currentPage,
@@ -103,15 +92,30 @@ export default function ManagementReports() {
     doc.save(`laporan-absensi-${roleConfig.key}-${month}.pdf`)
   }
 
-  const handleExportExcel = () => {
-    Swal.fire({
-      icon: 'info',
-      title: 'Export Excel (.xlsx)',
-      html: `Saat backend aktif, tombol ini mengunduh file <b>.xlsx</b> dari <code>GET /api/management/reports/export/excel?month=${month}&amp;branch=${branchFilter}&amp;role=${roleFilter}</code>.`,
-      background: '#141418',
-      color: '#f4f4f5',
-      confirmButtonColor: '#c9a96e',
-    })
+  const handleExportExcel = async () => {
+    try {
+      const response = await api.get('/management/reports/export/excel', {
+        params: { month, branch: branchFilter, role: roleFilter },
+        responseType: 'blob',
+      })
+      const url = window.URL.createObjectURL(new Blob([response.data]))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `rekap-absensi-${roleConfig.key}-${month}.xlsx`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Export Excel',
+        text: err.response?.data?.message || 'Tidak dapat mengunduh file Excel.',
+        background: '#141418',
+        color: '#f4f4f5',
+        confirmButtonColor: '#c9a96e',
+      })
+    }
   }
 
   return (
@@ -209,10 +213,9 @@ export default function ManagementReports() {
                 <tr>
                   <td
                     colSpan={
-                      7 +
+                      8 +
                       (hasMultiRoleScope ? 1 : 0) +
-                      (roleConfig.supportsWfh ? 1 : 0) +
-                      1
+                      (roleConfig.supportsWfh ? 1 : 0)
                     }
                     className="px-5 py-8 text-center text-xs text-zinc-400"
                   >
@@ -228,35 +231,35 @@ export default function ManagementReports() {
                     <td className="px-5 py-4 font-medium text-white">
                       {row.fullName}
                     </td>
-                  {hasMultiRoleScope && (
-                    <td className="px-4 py-4">
-                      <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-[#e3c998]">
-                        {row.role}
-                      </span>
+                    {hasMultiRoleScope && (
+                      <td className="px-4 py-4">
+                        <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-[#e3c998]">
+                          {row.role}
+                        </span>
+                      </td>
+                    )}
+                    <td className="px-4 py-4 text-xs text-zinc-300">{row.branch}</td>
+                    <td className="px-3 py-4 text-center font-mono text-xs text-emerald-300">
+                      {row.wfoComplete}
                     </td>
-                  )}
-                  <td className="px-4 py-4 text-xs text-zinc-300">{row.branch}</td>
-                  <td className="px-3 py-4 text-center font-mono text-xs text-emerald-300">
-                    {row.wfoComplete}
-                  </td>
-                  <td className="px-3 py-4 text-center font-mono text-xs text-amber-300">
-                    {row.incomplete}
-                  </td>
-                  {roleConfig.supportsWfh && (
-                    <td className="px-3 py-4 text-center font-mono text-xs text-sky-300">
-                      {row.wfh}
+                    <td className="px-3 py-4 text-center font-mono text-xs text-amber-300">
+                      {row.incomplete}
                     </td>
-                  )}
-                  <td className="px-3 py-4 text-center font-mono text-xs text-zinc-200">
-                    {row.sakit}
-                  </td>
-                  <td className="px-3 py-4 text-center font-mono text-xs text-zinc-200">
-                    {row.izin}
-                  </td>
-                  <td className="px-3 py-4 text-center font-mono text-xs text-[#e3c998]">
-                    {row.cuti}
-                  </td>
-                </tr>
+                    {roleConfig.supportsWfh && (
+                      <td className="px-3 py-4 text-center font-mono text-xs text-sky-300">
+                        {row.wfh}
+                      </td>
+                    )}
+                    <td className="px-3 py-4 text-center font-mono text-xs text-zinc-200">
+                      {row.sakit}
+                    </td>
+                    <td className="px-3 py-4 text-center font-mono text-xs text-zinc-200">
+                      {row.izin}
+                    </td>
+                    <td className="px-3 py-4 text-center font-mono text-xs text-[#e3c998]">
+                      {row.cuti}
+                    </td>
+                  </tr>
                 ))
               )}
             </tbody>
@@ -272,58 +275,58 @@ export default function ManagementReports() {
           </div>
         ) : (
           paginatedItems.map((row, idx) => (
-          <div
-            key={row.id}
-            className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 space-y-3"
-          >
-            <div>
-              <p className="text-sm font-semibold text-white">
-                <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                  #{startIndex + idx + 1}
-                </span>
-                {row.fullName}{' '}
-                {hasMultiRoleScope && (
-                  <span className="ml-1 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e3c998]">
-                    {row.role}
+            <div
+              key={row.id}
+              className="rounded-2xl border border-white/[0.08] bg-[#121216]/90 p-4 space-y-3"
+            >
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                    #{startIndex + idx + 1}
                   </span>
-                )}
-              </p>
-              <p className="text-[11px] text-[#c9a96e]">{row.branch}</p>
-            </div>
-            <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/[0.03] p-2.5 text-center text-[11px]">
-              <div>
-                <p className="text-zinc-500">WFO</p>
-                <p className="font-mono font-semibold text-emerald-300">
-                  {row.wfoComplete}
+                  {row.fullName}{' '}
+                  {hasMultiRoleScope && (
+                    <span className="ml-1 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e3c998]">
+                      {row.role}
+                    </span>
+                  )}
                 </p>
+                <p className="text-[11px] text-[#c9a96e]">{row.branch}</p>
               </div>
-              <div>
-                <p className="text-zinc-500">Belum Pulang</p>
-                <p className="font-mono font-semibold text-amber-300">
-                  {row.incomplete}
-                </p>
-              </div>
-              {roleConfig.supportsWfh && (
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/[0.03] p-2.5 text-center text-[11px]">
                 <div>
-                  <p className="text-zinc-500">WFH/WFA</p>
-                  <p className="font-mono font-semibold text-sky-300">{row.wfh}</p>
+                  <p className="text-zinc-500">WFO</p>
+                  <p className="font-mono font-semibold text-emerald-300">
+                    {row.wfoComplete}
+                  </p>
                 </div>
-              )}
-              <div>
-                <p className="text-zinc-500">Sakit</p>
-                <p className="font-mono text-zinc-200">{row.sakit}</p>
-              </div>
-              <div>
-                <p className="text-zinc-500">Izin</p>
-                <p className="font-mono text-zinc-200">{row.izin}</p>
-              </div>
-              <div>
-                <p className="text-zinc-500">Cuti</p>
-                <p className="font-mono text-[#e3c998]">{row.cuti}</p>
+                <div>
+                  <p className="text-zinc-500">Belum Pulang</p>
+                  <p className="font-mono font-semibold text-amber-300">
+                    {row.incomplete}
+                  </p>
+                </div>
+                {roleConfig.supportsWfh && (
+                  <div>
+                    <p className="text-zinc-500">WFH/WFA</p>
+                    <p className="font-mono font-semibold text-sky-300">{row.wfh}</p>
+                  </div>
+                )}
+                <div>
+                  <p className="text-zinc-500">Sakit</p>
+                  <p className="font-mono text-zinc-200">{row.sakit}</p>
+                </div>
+                <div>
+                  <p className="text-zinc-500">Izin</p>
+                  <p className="font-mono text-zinc-200">{row.izin}</p>
+                </div>
+                <div>
+                  <p className="text-zinc-500">Cuti</p>
+                  <p className="font-mono text-[#e3c998]">{row.cuti}</p>
+                </div>
               </div>
             </div>
-          </div>
-        ))
+          ))
         )}
       </div>
 
@@ -339,4 +342,3 @@ export default function ManagementReports() {
     </div>
   )
 }
-

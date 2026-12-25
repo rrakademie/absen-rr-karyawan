@@ -417,11 +417,9 @@ CREATE TABLE payslips (
 >   - `leave_type = 'izin'` & `status = 'recorded'` → **`Izin`**
 >   - `leave_type = 'cuti'` & `status = 'approved'` → **`Cuti`**
 > - Jika tidak, cek `attendances`:
->   - `work_type = 'WFH'`:
->     - Jika `check_out_at IS NULL` → **`WFH (Sedang Bekerja)`**
->     - Jika `wfh_approval_status = 'pending'` → **`WFH (Menunggu Approval)`**
->     - Jika `wfh_approval_status = 'approved'` → **`WFH`**
->     - Jika `wfh_approval_status = 'rejected'` → **`WFH (Ditolak)`**
+>   - `work_type = 'WFH'` atau `'WFA'`:
+>     - Jika `check_out_at IS NULL` → **`WFH (Sedang Bekerja)`** / **`WFA (Sedang Bekerja)`**
+>     - Jika `check_out_at IS NOT NULL` → langsung tercatat **`WFH`** / **`WFA`** (tanpa menunggu approval master)
 >   - `work_type = 'WFO'` dan `check_out_at IS NOT NULL` → **`Absen Pulang`**
 >   - `work_type = 'WFO'` dan `check_out_at IS NULL`:
 >     - Jika `attendance_date == hari ini (timezone cabang)` → **`Absen Datang`**
@@ -455,8 +453,7 @@ CREATE TABLE payslips (
   - `cuti`: validasi kuota & minimal 2 tanggal, wajib alasan (teks atau file maks 3MB), berstatus `pending`
 
 ### Proteksi File Lampiran
-- `GET /api/files/attendance/:attachmentId` — Preview/download lampiran WFH (hanya pemilik atau atasan yang sesuai scope)
-- `GET /api/files/wfh-request/:attachmentId` — Preview/download lampiran pengajuan WFH/Hybrid (pemilik atau atasan sesuai scope)
+- `GET /api/files/attendance/:attachmentId` — Preview/download lampiran WFH/WFA (hanya pemilik atau atasan yang sesuai scope)
 - `GET /api/files/leave/:attachmentId` — Preview/download surat dokter / lampiran cuti/izin (pemilik atau atasan sesuai scope)
 
 ### Khusus Pengaturan WiFi Cabang (Eksklusif Role `it_dev`)
@@ -464,17 +461,14 @@ CREATE TABLE payslips (
 - `POST /api/it/branches/:id/networks` — Tambah IP WiFi cabang (bisa ambil dari `req.ip` lewat tombol *"Gunakan IP Saat Ini"*)
 - `DELETE /api/it/networks/:networkId` — Hapus IP WiFi cabang
 
-### Dashboard Pemantau & Atasan (`mstr-guru`, `mstr-aff-fo`, `finance`, `gen-man`, `direktur`)
+### Dashboard Pemantau & Atasan (`mstr-guru`, `mstr-aff-fo`, `mstr-inter`, `mstr-sarana`, `finance`, `gen-man`, `direktur`)
 *(Seluruh endpoint berikut otomatis menyaring data sesuai `ROLE_SCOPE_MAP` & mendukung filter cabang)*
-- `GET /api/management/dashboard` — Monitoring absensi harian (filter cabang, role, & tanggal)
+- `GET /api/management/dashboard` — Monitoring absensi harian (filter cabang, role, & tanggal; termasuk melihat detail laporan WFH/WFA)
 - `PATCH /api/management/attendance/:id/checkout` — Tombol opsional melengkapi jam pulang karyawan yang `Belum Absen Pulang`
-- `PATCH /api/management/attendance/:id/wfh-review` — **Approve / Reject** laporan harian WFH (Layer 2)
-- `GET /api/management/wfh-requests` — Daftar pengajuan WFH/Hybrid (filter status & cabang)
-- `PATCH /api/management/wfh-requests/:id/review` — **Approve / Reject** pengajuan WFH/Hybrid (Layer 1)
 - `GET /api/management/leaves` — Daftar pengajuan Sakit/Izin (pantau saja) & Cuti (perlu review)
 - `PATCH /api/management/leaves/:id/review` — **Approve / Reject** pengajuan **Cuti**
-- `GET /api/management/employees` — Daftar karyawan sesuai scope role (filter cabang)
-- `PATCH /api/management/employees/:id/work-mode` — Ubah `WFO` / `WFH` / `HYBRID` + set `wfh_days` (maks 3 hari)
+- `GET /api/management/employees` — Daftar karyawan sesuai scope role (filter cabang; tidak dipakai pada `finance`)
+- `PATCH /api/management/employees/:id/work-mode` — Atasan tetap dapat mengubah `WFO` / `WFH` / `HYBRID` + set `wfh_days` (maks 3 hari)
 - `PATCH /api/management/employees/:id/status` — Aktifkan / Nonaktifkan akun karyawan
 - `POST /api/management/employees/:id/reset-password` — Reset password karyawan
 - `GET /api/management/reports` — Data rekap laporan (filter tanggal, bulan, cabang, role)
@@ -532,14 +526,14 @@ absensi-rra/
 │   │   ├── auth/
 │   │   │   └── ProtectedRoute.jsx
 │   │   ├── layouts/              # AttendanceLayout, AttendanceSidebar, ManagementLayout, ManagementSidebar, TopNavbar, ManagementNavbar
-│   │   └── ui/                   # LeaveRequestManager, ProfilePasswordSection, FileUploadBox, RichTextEditor, dll.
-│   ├── data/                     # rolesConfig.js (ROLE_CONFIG untuk 9 role) & demoData.js
-│   ├── hooks/                    # Custom hooks
+│   │   └── ui/                   # LeaveRequestManager, ProfilePasswordSection, PayslipBonusPanel, PayslipPreviewModal, HybridDaySelector, PaginationControls, FileUploadBox, RichTextEditor
+│   ├── data/                     # rolesConfig.js (ROLE_CONFIG untuk 14 role) & demoData.js
+│   ├── hooks/                    # usePagination.js
 │   ├── pages/
 │   │   ├── Login.jsx
-│   │   ├── attendance/           # 1 set halaman DRY untuk guru, fo, it_dev, media (dibedakan via ROLE_CONFIG)
+│   │   ├── attendance/           # 1 set halaman DRY untuk guru, fo, it_dev, media, marketing, international, sarana (dibedakan via ROLE_CONFIG)
 │   │   ├── it/                   # Menu eksklusif it_dev: Pengaturan IP WiFi Cabang
-│   │   └── management/           # 1 set halaman DRY untuk mstr-guru, mstr-aff-fo, finance, gen-man, direktur
+│   │   └── management/           # 1 set halaman DRY untuk mstr-guru, mstr-aff-fo, mstr-inter, mstr-sarana, finance, gen-man, direktur
 │   ├── utils/                    # auth.js, axios.js, sanitizeHtml.js, toast.js, exportPdf.js, timezone.js
 │   ├── App.jsx
 │   └── index.css
@@ -569,12 +563,12 @@ TRUST_PROXY=1
 ```
 
 ### 3. Urutan Belajar & Membangun yang Nyaman
-1. **Jalankan SQL** di atas pada MySQL (atau lewat `backend/scripts/migrations/`) untuk membuat 12 tabel di database `` `rra-karyawan-absen` ``.
-2. **Buat `backend/src/utils/roles.js`** (`ROLE_SCOPE_MAP`) dan **`backend/scripts/seeders/seed.js`** untuk mengisi 5 cabang + akun contoh (`guru`, `it_dev`, `fo`, `media`, `mstr-guru`, `mstr-aff-fo`, `finance`, `gen-man`, `direktur`).
+1. **Jalankan SQL** di atas pada MySQL (atau lewat `backend/scripts/migrations/`) untuk membuat tabel-tabel utama di database `` `rra-karyawan-absen` `` (catatan: tabel `wfh_requests*` bersifat opsional/legacy karena WFH kini langsung aktif tanpa approval master).
+2. **Buat `backend/src/utils/roles.js`** (`ROLE_SCOPE_MAP`) dan **`backend/scripts/seeders/seed.js`** untuk mengisi 5 cabang + akun contoh seluruh 14 role (`guru`, `fo`, `it_dev`, `media`, `marketing`, `international`, `sarana`, `mstr-guru`, `mstr-aff-fo`, `mstr-inter`, `mstr-sarana`, `finance`, `gen-man`, `direktur`).
 3. **Buat `backend/src/utils/timezone.js`** (gunakan `Intl.DateTimeFormat` bawaan Node.js agar ringan tanpa library tambahan) untuk memastikan tanggal & jam mengikuti `Asia/Jakarta` / `Asia/Makassar`.
 4. **Bangun Auth + Middleware `officeWifi.js` + Route Khusus `it_dev`** (di `controllers/`, `routes/`, `middleware/`) dan uji pakai Postman/Thunder Client.
-5. **Bangun Fitur Absensi (`WFO`, `WFH`, `Hybrid`)** serta **Pengajuan WFH/Hybrid (`it_dev`, `fo`, `media`), Sakit, Izin, Cuti** (ingat: `guru` full WFO wajib WiFi kantor; Sakit & Izin langsung `recorded` tanpa approval; Cuti, WFH, & Hybrid memakai Approve/Reject).
-6. **Bangun UI Frontend dengan pola `components/layouts`, `components/ui`, `components/auth`, `utils/`, dan `pages/`** untuk Karyawan + menu WiFi `it_dev`, lalu lanjut ke **Unified Management Dashboard (`mstr-*`, `finance`, `gen-man`, `direktur`)** dan **Export Excel/PDF**.
+5. **Bangun Fitur Absensi (`WFO`, `WFH`, `Hybrid`, `WFA`)** serta **Pengajuan Sakit, Izin, Cuti** (ingat: `guru` full WFO wajib WiFi kantor; `marketing` full WFA; role selain `guru` langsung WFH/Hybrid tanpa approval master; Sakit & Izin langsung `recorded` tanpa approval; **Cuti** & alur nominal **Bonus** memakai persetujuan).
+6. **Bangun UI Frontend dengan pola `components/layouts`, `components/ui`, `components/auth`, `utils/`, dan `pages/`** untuk Karyawan + menu WiFi `it_dev`, lalu lanjut ke **Unified Management Dashboard (`mstr-*`, `finance`, `gen-man`, `direktur`)**, **Slip Gaji & Bonus**, serta **Export Excel/PDF**.
 
 ---
 
